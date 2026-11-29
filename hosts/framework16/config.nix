@@ -1,11 +1,10 @@
 { config, ... }:
 
 {
-  custom.vpn.wireguard.enable = true;
+  custom.vpn.wireguard = {
+    enable = true;
+    configFile = config.age.secrets.wireguard-fw16.path;
+  };
 
   age.secrets.wireguard-fw16.file = ../../secrets/wireguard-fw16.age;
-
-  networking.wg-quick.interfaces.wg-home = {
-    privateKeyFile = config.age.secrets.wireguard-fw16.path;
-  };
 }

@@ -25,7 +25,7 @@ secrets/
 | :---------------------- | :------------------------------ | :--------------------------------------------------------------- |
 | `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Atuin cross-machine shell history sync credentials & 24-word key |
 | `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Network share credentials for local NAS storage                  |
-| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | WireGuard VPN client private key (`framework16`)                 |
+| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | WireGuard VPN client `wg-quick` configuration (`framework16`)    |
 
 ---
 

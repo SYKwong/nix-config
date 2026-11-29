@@ -4,9 +4,6 @@ let
 in
 {
   "smb-credentials.age".publicKeys = allKeys;
-  "wireguard-fw16.age".publicKeys = [
-    keys.users.framework16
-    keys.systems.framework16
-  ];
+  "wireguard-fw16.age".publicKeys = allKeys;
   "atuin-credentials.age".publicKeys = allKeys;
 }

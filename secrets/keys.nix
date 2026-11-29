@@ -1,6 +1,6 @@
 {
   users = {
-    framework16 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJOptTx0t5KMjGEQ27OnSy7S2QUrDSxXoMR0MIgaSieU";
+    framework16 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPuKwXFX34jv+KZheGmLkQ9HGVDCi/r26dokb50yMvHE ";
     "mini-pc-k8" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIEuwrn3ECrhaFbKMwFAoJnyvP8xSnWy42c8DhGvM7X3";
   };
 
