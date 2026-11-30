@@ -132,6 +132,7 @@ Per-project and playground flake environments load automatically on `cd` via `ho
 - **Fish Integration**: `programs.direnv.enableFishIntegration = true` hooks directory changes in Fish, loading `.envrc` environments into the active shell and unloading them when leaving the directory.
 - **Persistent Caching (`nix-direnv`)**: `programs.direnv.nix-direnv.enable = true` caches evaluated flake environments under `.direnv/` for instant subsequent loads and registers GC roots so `nix-collect-garbage` preserves project toolchains.
 - **Trusted Prefixes**: `config.whitelist.prefix` auto-trusts `.envrc` files under `~/Projects/nix-docs`, `~/Projects/playground`, and `~/Templates` without requiring `direnv allow`, while untrusted directories elsewhere still prompt for approval.
+- **Relaxed Slow-Load Warning**: `config.global.warn_timeout = "30s"` raises direnv's default 5-second `"is taking a while to execute"` warning threshold to accommodate cold flake devShell fetches/evaluations while still alerting on genuinely stuck hooks.
 - **Usage**: Add `use flake` (or `use flake ..#<shell>`) to a project's `.envrc` and trust it once with `direnv allow` (when outside whitelisted prefixes).
 
 ---
