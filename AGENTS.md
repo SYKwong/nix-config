@@ -31,7 +31,10 @@
 
 - Lean READMEs & Developer References: Keep root `README.md` lean and focused on overview and quick navigation. Module-level `README.md` files should focus on immediate directory taxonomy, file maps, key option toggles, and daily quick-reference commands, and may intentionally retain concise developer-reference sections (authoring patterns, quick-reference tables, and local setup commands) — do not strip existing developer-reference sections when auditing READMEs.
 - Heavy on Starlight Wiki: Centralize all comprehensive operational documentation, architectural deep-dives, hardware specifications, launch recipes, and multi-step tutorials in-tree under `docs/` (deployed to `nix.kyle-kwong.com`). Every module README must conclude with a direct link to its corresponding Starlight wiki page.
-- Synchronization: When adding or updating features, keep documentation in `docs/` synchronized with the implementation.
+- Synchronization: Whenever adding, modifying, renaming, or removing modules, packages, scripts, CLI flags, options, dotfiles, or CI workflows, keep all affected documentation synchronized before concluding the task:
+  - Update **both** the corresponding `docs/<topic>.md` Starlight page and its paired module/directory `README.md` (plus root `README.md`, `docs/index.md`, and `docs/architecture.md` if directory layout, hosts, or `just` commands change).
+  - Search all `*.md` files (`grep`) for any removed, renamed, or behavior-changed symbols, packages, scripts, flags, or paths to catch indirect stale references.
+  - Verify code examples and Markdown hygiene: ensure CLI flags, Nix snippets (using `_`-prefixed unused args for `deadnix`), Mermaid diagrams, and GFM tables (no unescaped `|` inside table cells) match the actual implementation.
 
 ## Antigravity CLI Verification (`home/cli/antigravity.nix`)
 
