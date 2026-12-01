@@ -21,12 +21,12 @@ hero:
 
 ## Quick Navigation
 
-| Section             | Description                                   | Key Pages                                                                                                                                                                                                                                            |
-| :------------------ | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Getting Started** | Setting up new machines from scratch          | [System Installation](/nix-config/installation/) • [Adoption & Forking](/nix-config/adoption/) • [Post-Installation](/nix-config/post-installation/) • [BIOS & Firmware](/nix-config/bios-update/)                                                   |
-| **Architecture**    | Flake organization and machine topologies     | [Flake Architecture](/nix-config/architecture/) • [Split CI Architecture](/nix-config/split-ci/) • [Hosts Inventory](/nix-config/hosts/) • [Home Manager](/nix-config/home-manager/) • [Dotfiles](/nix-config/dotfiles/)                             |
-| **Modules**         | Reusable system capabilities and integrations | [System Modules](/nix-config/modules/) • [Sunshine Streaming](/nix-config/sunshine/) • [Gaming & Gamescope](/nix-config/gaming/) • [Flatpak](/nix-config/flatpak/) • [Shell Scripts](/nix-config/shell-scripts/) • [Overlays](/nix-config/overlays/) |
-| **Operations**      | Day-to-day maintenance and security           | [Secrets (agenix)](/nix-config/secrets/) • [Desktop Entries](/nix-config/desktop-entries/) • [Code Quality](/nix-config/code-quality/)                                                                                                               |
+| Section             | Description                                   | Key Pages                                                                                                                                                                                                                                                       |
+| :------------------ | :-------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Getting Started** | Setting up new machines from scratch          | [System Installation](/nix-config/installation/) • [Adoption & Forking](/nix-config/adoption/) • [Post-Installation](/nix-config/post-installation/) • [BIOS & Firmware](/nix-config/bios-update/)                                                              |
+| **Architecture**    | Flake organization and machine topologies     | [Flake Architecture](/nix-config/architecture/) • [Split CI Architecture](/nix-config/split-ci/) • [Hosts Inventory](/nix-config/hosts/) • [Home Manager](/nix-config/home-manager/) • [Dotfiles](/nix-config/dotfiles/)                                        |
+| **Modules**         | Reusable system capabilities and integrations | [System Modules](/nix-config/modules/) • [Gaming & Gamescope](/nix-config/gaming/) • [Sunshine Streaming](/nix-config/sunshine/) • [Flatpak (Archived)](/nix-config/flatpak/) • [Shell Scripts](/nix-config/shell-scripts/) • [Overlays](/nix-config/overlays/) |
+| **Operations**      | Day-to-day maintenance and security           | [Secrets (agenix)](/nix-config/secrets/) • [Desktop Entries](/nix-config/desktop-entries/) • [Code Quality](/nix-config/code-quality/)                                                                                                                          |
 
 ---
 
@@ -50,10 +50,10 @@ hero:
 
 ### Rebuilding the System
 
-The system includes a declarative wrapper script alias `nrs` (NixOS-Rebuild Switch):
+The system includes a declarative `rebuild` wrapper aliased to `nrs` (or `just switch`):
 
 ```bash
-# Format code, stage boot entry, and activate live generation
+# Format code, evaluate fleet hosts, stage boot entry, and activate live generation
 nrs
 ```
 
@@ -68,10 +68,10 @@ git lazy "<commit message>"
 
 ```bash
 # Format and lint code (Nix, Bash, C/C++, Just, Lua, Markdown, TOML via treefmt)
-nix fmt
+just format
 
-# Flake evaluation check
-nix flake check
+# Formatting check and evaluation-only flake validation (nix flake check --no-build)
+just check
 ```
 
 ---

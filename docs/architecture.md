@@ -16,10 +16,11 @@ graph TD
     flake["flake.nix"] --> outputs["outputs.nix"]
     outputs --> hosts["hosts/<hostname>/<br/>(disko, hardware, config)"]
     outputs --> sys_modules["modules/<br/>(systemd, boot, hardware, udev)"]
-    outputs --> home_mgr["home/<br/>(programs, shell, desktop)"]
+    sys_modules --> home_mgr["home/<br/>(via modules/home-manager/)"]
     outputs --> overlays["overlays/<br/>(nixpkgs overrides)"]
     home_mgr --> config["config/<br/>(live out-of-store symlinks)"]
     hosts --> secrets["secrets/<br/>(agenix encrypted .age)"]
+    sys_modules --> secrets
 ```
 
 ---
@@ -29,9 +30,11 @@ graph TD
 ```text
 nix-config/
 ├── flake.nix                   # Flake input definitions and lockfile reference
-├── outputs.nix                 # Centralized host definitions and module pipeline
-├── justfile                    # Task runner recipes (just format, just check)
+├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
+├── justfile                    # Task runner recipes (switch, boot, format, check, eval, build-iso, wallpaper, rekey, verify)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
+├── .gitlab-ci.yml              # Primary GitLab CI pipeline (verify-flake, update bots, stable tags, notify-docs)
+├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
 │
 ├── hosts/                      # Host-specific hardware and partition definitions
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
@@ -48,23 +51,25 @@ nix-config/
 │
 ├── home/                       # Pure user-space Home Manager modules
 │   ├── browsers/               # Web browsers (Zen Browser, Helium)
-│   ├── cli/                    # CLI tools (atuin, bat, btop, direnv, eza, fastfetch, fzf, git, yazi, yt-dlp, zoxide, antigravity)
+│   ├── cli/                    # CLI tools (antigravity, atuin, bat, btop, direnv, eza, fastfetch, fzf, git, yazi, yt-dlp, zoxide)
 │   ├── core/                   # Baseline user session and XDG defaults
-│   ├── desktop/                # Noctalia desktop shell (bar, OSD, lockscreen, runner)
+│   ├── desktop/                # Noctalia desktop shell (bar, OSD, lockscreen, runner, git_sync)
 │   ├── editors/                # NixVim (declarative Neovim) and Zed
 │   ├── media/                  # Desktop media clients (Feishin, Jellyfin, mpv)
 │   ├── shell/                  # Fish shell, interactive prompts, and aliases
 │   ├── social/                 # Messaging clients (Vesktop)
 │   ├── theme/                  # Stylix targets and GTK/Qt theming
-│   └── misc/dotfile.nix        # Out-of-store symlink engine for ~/.config/
+│   └── misc/                   # Out-of-store dotfiles (dotfile.nix), desktop entries, KDE Sycoca cache hook
 │
-├── config/                     # Raw, fast-iterating dotfiles (Lua, Conf, TOML, INI, JSON, YAML)
+├── config/                     # Raw, fast-iterating dotfiles (Lua, Conf, TOML, INI, JSON, YAML, Python)
 │   ├── hypr/                   # Hyprland Lua scripts and keybindings
 │   ├── kitty/                  # Terminal configuration, focus watcher, and session templates
 │   ├── starship/               # Cross-shell prompt themes
 │   └── ...                     # Feishin, Foot, Glow, KDE/Dolphin, and qimgv configs
 │
 ├── docs/                       # Documentation Markdown (synced to SYKwong/nix-docs & Cloudflare)
+├── icons/                      # Custom launcher icons (Line.png, protontricks.svg)
+├── wallpaper/                  # Bundled fallback wallpaper when private wallpapers input is absent
 ├── secrets/                    # Agenix encrypted secret vaults
 │   ├── keys.nix                # Public SSH keys (single source of truth)
 │   └── secrets.nix             # Encryption rules and recipient mappings
@@ -111,12 +116,14 @@ hosts = {
 };
 ```
 
-### Automatic Module Injection
+### Automatic Module Injection & Flake Exports
 
-For every host defined in `hosts`, `outputs.nix` automatically injects:
+For every physical host defined in `hosts`, `outputs.nix` automatically injects:
 
 1. **Core System Modules**: Disko, Stylix, Agenix, and `./modules/core`.
 2. **Common Ecosystem Modules**: Gaming, Home Manager, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
-3. **Home Manager**: Binds Home Manager to the host's specified `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
+3. **Home Manager (`modules/home-manager/default.nix`)**: Binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
 4. **Overlays**: Injects top-level package overlays from `./overlays`.
 5. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
+
+In addition to physical `nixosConfigurations`, `outputs.nix` exports `nixosConfigurations.installer` (custom live ISO), `packages`/`apps` from `hosts/installer/outputs.nix` (`install-nixos`), `formatter.x86_64-linux` (`treefmt-nix`), and `lib.hostInfo` (consumed by shell scripts such as `rebuild`).
