@@ -33,7 +33,7 @@ Fast-iterating configuration files (such as Hyprland Lua scripts, Kitty, and Foo
 
 ### 3. Desktop Entries
 
-Custom desktop launchers and rules for hiding unwanted third-party app shortcuts are managed in [`home/misc/`](./misc). See [`home/misc/desktop-entry.md`](./misc/desktop-entry.md) for documentation on the two-tier hiding mechanism.
+Custom desktop launchers and rules for hiding unwanted third-party app shortcuts are managed in [`home/misc/`](./misc). See [`home/misc/README.md`](./misc/README.md) for documentation on the two-tier hiding mechanism.
 
 ### 4. Host-Specific User Extensions
 
