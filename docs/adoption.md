@@ -16,8 +16,8 @@ Before cloning or bootstrapping, **fork this repository to your own GitLab or Gi
 Forking first ensures that [`post-install`](/nix-config/post-installation/) can seamlessly complete post-installation onboarding:
 
 1. **Dynamic SSH Remote:** Automatically rebinds your git remote origin from HTTPS to SSH (`git@<forge>:<your-username>/nix-config.git`).
-2. **Key Enrollment:** Authenticates with your personal GitHub or GitLab account (`gh` / `glab`) and uploads your new machine's user SSH public key.
-3. **Automated Push:** Commits and pushes your machine's probed hardware configuration (`hosts/<hostname>/hardware-configuration.nix`) and host public keys directly back to your own repository without permission errors.
+2. **Key Enrollment (`--auth` / `--auth-only`):** Optionally authenticates with your personal GitHub or GitLab account (`gh` / `glab`) and uploads your new machine's user SSH public key.
+3. **Clean Push Workflow:** Lets you commit and push your machine's probed hardware configuration (`hosts/<hostname>/hardware-configuration.nix`) and updated `secrets/keys.nix` (`git lazy "..."`) directly back to your own repository without permission errors.
 
 ---
 
@@ -48,21 +48,20 @@ The repository adheres to the principle of least privilege, restricting executio
 
 ### C. Grant Workflow Write Permissions
 
-The installer ISO workflow compiles the ISO and publishes it to your fork's GitHub Releases, which requires write access to repository contents, while future bot automations require pull request permissions:
+The installer ISO workflow compiles the ISO and publishes it to your fork's GitHub Releases, which requires write access to repository contents:
 
 1. In **Settings** → **Actions** → **General**, scroll down to **Workflow permissions**.
 2. Select **Read and write permissions**.
-3. Check **Allow GitHub Actions to create and approve pull requests**.
-4. Click **Save**.
+3. Click **Save**.
 
 > [!WARNING]
 > If repository workflow permissions remain set to the default _Read repository contents permission_, `build-iso.yml` will compile the ISO but fail at the release upload step with `Resource not accessible by integration (HTTP 403)`.
 
 ### Workflow Capabilities & Required Permissions Matrix
 
-| Workflow                | File                                                                                                                     | Key Actions                                                                           | Required Permissions | Function                                                                                                |
-| :---------------------- | :----------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ | :------------------- | :------------------------------------------------------------------------------------------------------ |
-| **Build Installer ISO** | [`.github/workflows/build-iso.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.github/workflows/build-iso.yml) | `cachix/install-nix-action`, `actions/upload-artifact`, `softprops/action-gh-release` | `contents: write`    | Builds live installer ISO via Nix, uploads monthly build artifact, and publishes rolling release assets |
+| Workflow                | File                                                                                                                     | Key Actions                                                                           | Required Permissions | Function                                                                                                                                                               |
+| :---------------------- | :----------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Build Installer ISO** | [`.github/workflows/build-iso.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.github/workflows/build-iso.yml) | `cachix/install-nix-action`, `actions/upload-artifact`, `softprops/action-gh-release` | `contents: write`    | Builds live installer ISO on monthly cron, installer pushes to `main`, or manual dispatch; uploads a 30-day artifact and publishes dated+SHA `.iso`/`.sha256` releases |
 
 ---
 
@@ -89,28 +88,32 @@ git push origin main
 
 ### Script CLI Options
 
-| Flag               | Description                                                                  |
-| :----------------- | :--------------------------------------------------------------------------- |
-| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).      |
-| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                      |
-| `--laptop`         | Enables portable device modules (power management, sleep hooks).             |
-| `--desktop`        | Enables desktop workstation modules (_default_).                             |
-| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock in `disko.nix`.        |
-| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                  |
-| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                    |
-| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference. |
+| Flag               | Description                                                                                                                                                      |
+| :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).                                                                                          |
+| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                                                                                                          |
+| `--laptop`         | Enables laptop profile sleep/hibernation hooks (`modules/profiles/laptop/sleep.nix`; does not add `ppd.nix`).                                                    |
+| `--desktop`        | Enables desktop workstation profile (_default_; note: disables Wi-Fi via `modules/profiles/desktop/wireless-config.nix`).                                        |
+| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock and a `16G` swapfile in `disko.nix` (does not auto-add Lanzaboote; resize swap for >16GB RAM hibernation). |
+| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                                                                                                      |
+| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                                                                                                        |
+| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference.                                                                                     |
+| `-h`, `--help`     | Displays CLI usage and exits.                                                                                                                                    |
 
 ### What `adopt.sh` Automates
 
-1. **Purges Inaccessible Secrets**: Removes all `secrets/*.age` and empties `modules/secrets/default.nix` (`age.secrets = {};`), preventing Agenix evaluation errors.
+1. **Purges Inaccessible Secrets**: Removes all `secrets/*.age`, empties `modules/secrets/default.nix` (`age.secrets = { };`), and resets `secrets/keys.nix` and `secrets/secrets.nix`, preventing Agenix evaluation errors.
 2. **Removes Private Network Shares**: Deletes personal SMB NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/desktop` and `modules/profiles/laptop`.
 3. **Sanitizes Git Config**: Strips the author's forge-specific Git email includes from `home/cli/git.nix`.
-4. **Substitutes Private Wallpapers**: Replaces the private wallpaper repository input in `flake.nix` with the public repository (`Wallpaper.git`) so the flake builds cleanly without requiring the author's private SSH credentials.
-5. **Scaffolds Target Host**: Removes existing host directories and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a stub `hardware-configuration.nix`.
+4. **Substitutes Private Wallpapers**: Replaces the private wallpaper repository input in `flake.nix` with the public repository (`Wallpaper.git`) and runs `nix flake lock --update-input wallpapers` if `nix` is installed locally (otherwise run it once Nix is available).
+5. **Scaffolds Target Host**: Removes existing host directories and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a valid `{ }` stub `hardware-configuration.nix`.
 6. **Registers Host in `outputs.nix`**: Updates the `hosts` set with `<your-hostname>` and `<your-username>` importing the chosen form factor module and commented hardware tuning templates.
 
 > [!NOTE]
-> `adopt.sh` uses standard POSIX/Bash tools and does not require Nix. It can be run on any existing Linux, macOS, or WSL system prior to flashing installation media. All generated files are pre-formatted to repository code style standards.
+> `adopt.sh` uses portable POSIX/Bash tools and does not require Nix (though `flake.lock` is only refreshed automatically when `nix` is present). It can be run on Linux, macOS, or WSL prior to flashing installation media, and all generated Nix files are pre-formatted to repository standards.
+
+> [!IMPORTANT]
+> **Manual review after `adopt.sh`**: A few personal preferences are not rewritten automatically and should be adjusted for your environment before building: `modules/core/system.nix` (`time.timeZone`), `hosts/installer/default.nix` (embedded ISO `origin` URL if building your own custom ISO), `home/desktop/noctalia.nix` (per-host display scaling, default wallpaper, and `git_sync` repo paths), and `home/cli/antigravity.nix` (trusted `projectRepos`).
 
 ---
 
@@ -171,7 +174,7 @@ Even after `adopt.sh` clears system-level secrets, one user-space module referen
 
 This repository uses a **split CI architecture** by design:
 
-- **GitLab CI ([`.gitlab-ci.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.gitlab-ci.yml))**: Serves as the primary, authoritative CI engine for the fleet. It runs system-level flake validations (`nix flake check`), tree formatting enforcement (`nix fmt`), automated `flake.lock` update bots with merge request creation, and docs dispatch (`notify-docs`).
+- **GitLab CI ([`.gitlab-ci.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.gitlab-ci.yml))**: Serves as the primary, authoritative CI engine for the fleet. It runs system-level flake validations (`nix flake check`), tree formatting enforcement (`nix fmt`), automated `flake.lock` update bots with merge request creation, weekly rollback tagging (`create-weekly-stable`), and docs dispatch (`notify-docs`).
 - **External Docs Deployment (`SYKwong/nix-docs`)**: Documentation is built and deployed to Cloudflare (Workers / Pages) by the unified `SYKwong/nix-docs` repository (triggered via `notify-docs` in `.gitlab-ci.yml`).
 
 > [!NOTE]
@@ -183,6 +186,7 @@ flowchart LR
     subgraph gitlab_ci ["GitLab CI Pipeline"]
         gitlab --> test["verify-flake<br/>(nix fmt & flake check)"]
         gitlab --> lock_bot["update-flake-mr / update-flake-weekly-mr<br/>(automated lock updates)"]
+        gitlab --> stable["create-weekly-stable<br/>(weekly rollback tags)"]
         gitlab -- "docs/** on main" --> dispatch["notify-docs<br/>(dispatch to SYKwong/nix-docs)"]
     end
     dispatch -. "docs-updated" .-> nix_docs["SYKwong/nix-docs<br/>(Deploy to Cloudflare)"]
@@ -194,8 +198,8 @@ If you want to maintain this setup—keeping the reliability of GitLab CI for sy
 
 #### Step 1: Create Repositories on Both Forges
 
-1. Create your main private or public repository on **GitLab** (e.g. `gitlab.com/<username>/nix-config`).
-2. Create an empty repository with the same name on **GitHub** (e.g. `github.com/<username>/nix-config`). Do not initialize it with a README or license.
+1. Create your main private or public repository on **GitLab** (e.g. `gitlab.com/<your-username>/nix-config`).
+2. Create an empty repository with the same name on **GitHub** (e.g. `github.com/<your-username>/nix-config`). Do not initialize it with a README or license.
 
 #### Step 2: Generate a GitHub Fine-Grained Personal Access Token (PAT)
 
@@ -219,7 +223,7 @@ GitLab needs write permissions to push branches and tags to your GitHub reposito
 1. On GitLab, open your repository and go to **Settings** → **Repository**.
 2. Expand the **Mirroring repositories** section.
 3. Configure the mirror:
-   - **Git repository URL**: `https://<github-username>@github.com/<github-username>/nix-config.git`
+   - **Git repository URL**: `https://<your-github-username>@github.com/<your-github-username>/nix-config.git`
    - **Mirror direction**: Select **Push**.
    - **Authentication method**: Select **Password**.
    - **Password / Personal Access Token**: Paste the GitHub PAT from Step 2.
@@ -237,8 +241,8 @@ GitLab needs write permissions to push branches and tags to your GitHub reposito
 
 To prevent split-brain states and merge conflicts:
 
-- Add a short note to your GitHub repository description: `[Read-Only Mirror] Primary development on GitLab: https://gitlab.com/<username>/nix-config`.
-- Only push locally to your GitLab remote (`git remote set-url origin git@gitlab.com:<username>/nix-config.git`). GitLab will automatically mirror all commits and tags to GitHub.
+- Add a short note to your GitHub repository description: `[Read-Only Mirror] Primary development on GitLab: https://gitlab.com/<your-username>/nix-config`.
+- Only push locally to your GitLab remote (`git remote set-url origin git@gitlab.com:<your-username>/nix-config.git`). GitLab will automatically mirror all commits and tags to GitHub.
 
 ---
 

@@ -14,8 +14,8 @@ Arguments:
   <username>               Primary user account name (e.g. alice, bob)
 
 Options:
-  --laptop                 Include laptop-specific modules (power management, sleep hooks)
-  --desktop                Include desktop-specific modules (default)
+  --laptop                 Include laptop-specific modules (sleep/hibernation hooks)
+  --desktop                Include desktop-specific modules (disables Wi-Fi; default)
   --luks                   Enable LUKS disk encryption with TPM2 auto-unlock in disko.nix
   --disk <device_path>     Set persistent disk device path
                            (default: /dev/disk/by-id/REPLACE_WITH_YOUR_DISK_ID)
@@ -119,10 +119,6 @@ EOF
 EOF
 
   cat <<'EOF' >"$SCRIPT_DIR/secrets/secrets.nix"
-let
-  keys = import ./keys.nix;
-  allKeys = (builtins.attrValues (keys.users or { })) ++ (builtins.attrValues (keys.systems or { }));
-in
 { }
 EOF
 }
@@ -148,11 +144,21 @@ EOF
 EOF
 }
 
+# Portable in-place sed: GNU sed (-i) and BSD/macOS sed (-i '') have incompatible flags.
+sed_inplace() {
+  local target_file="$1"
+  shift
+  local temp_file
+  temp_file="$(mktemp)"
+  sed "$@" "$target_file" >"$temp_file"
+  mv "$temp_file" "$target_file"
+}
+
 sanitize_git() {
   local git_file="$SCRIPT_DIR/home/cli/git.nix"
   if [ -f "$git_file" ]; then
     echo "==> Removing author's forge-specific Git email includes from home/cli/git.nix..."
-    sed -i '/# BEGIN_AUTHOR_GIT_INCLUDES/,/# END_AUTHOR_GIT_INCLUDES/d' "$git_file"
+    sed_inplace "$git_file" '/# BEGIN_AUTHOR_GIT_INCLUDES/,/# END_AUTHOR_GIT_INCLUDES/d'
   fi
 }
 
@@ -160,11 +166,10 @@ substitute_wallpaper_repo() {
   local flake_file="$SCRIPT_DIR/flake.nix"
   if [ -f "$flake_file" ]; then
     echo "==> Replacing private wallpaper repository with public repository in flake.nix..."
-    sed -i \
+    sed_inplace "$flake_file" \
       -e 's|git+ssh://git@gitlab.com/kylekwong/private-wallpaper.git|git+https://gitlab.com/kylekwong/Wallpaper.git|g' \
       -e '/# BEGIN_PRIVATE_WALLPAPERS/d' \
-      -e '/# END_PRIVATE_WALLPAPERS/d' \
-      "$flake_file"
+      -e '/# END_PRIVATE_WALLPAPERS/d'
 
     if command -v nix >/dev/null 2>&1; then
       echo "==> Updating flake.lock for public wallpaper input..."
@@ -189,7 +194,9 @@ scaffold_host() {
   echo "==> Scaffolding host directory at hosts/$host_name..."
   mkdir -p "$target_host_dir"
 
-  touch "$target_host_dir/hardware-configuration.nix"
+  cat <<'EOF' >"$target_host_dir/hardware-configuration.nix"
+{ }
+EOF
 
   cat <<'EOF' >"$target_host_dir/default.nix"
 {
@@ -460,8 +467,8 @@ configure_git_remote() {
       echo ""
       echo "==> [NOTICE] Git remote 'origin' still points to the author's upstream repository:"
       echo "    $current_origin"
-      echo "    Make sure to fork this repo and update origin to your fork so post-install"
-      echo "    can push your SSH keys and hardware configuration back to your fork:"
+      echo "    Make sure to fork this repo and update origin to your fork so you can"
+      echo "    push your SSH keys and hardware configuration back to your fork:"
       echo "    git remote set-url origin git@<forge>:<your-username>/nix-config.git"
     fi
   fi
@@ -502,11 +509,11 @@ echo "   git push origin <branch>"
 echo "4. Boot your target machine into the NixOS Live USB, clone YOUR fork, and run:"
 if [ "$is_luks" = true ]; then
   echo "   sudo install-nixos \"$host_name\" \"<user_password>\" \"<luks_password>\""
-  echo "   (or on generic media: sudo nix run .#install-nixos -- \"$host_name\" \"<user_password>\" \"<luks_password>\")"
+  echo "   (or on generic media: sudo nix --extra-experimental-features 'nix-command flakes' run .#install-nixos -- \"$host_name\" \"<user_password>\" \"<luks_password>\")"
 else
   echo "   sudo install-nixos \"$host_name\" \"<user_password>\""
-  echo "   (or on generic media: sudo nix run .#install-nixos -- \"$host_name\" \"<user_password>\")"
+  echo "   (or on generic media: sudo nix --extra-experimental-features 'nix-command flakes' run .#install-nixos -- \"$host_name\" \"<user_password>\")"
 fi
-echo "5. After installation, reboot and run post-install to enroll TPM2, convert your"
-echo "   remote to SSH, and upload host SSH keys to your GitLab/GitHub account."
+echo "5. After installation, reboot and run 'post-install --auth' to enroll TPM2, convert"
+echo "   your remote to SSH, and upload your user SSH key to your GitLab/GitHub account."
 echo ""
