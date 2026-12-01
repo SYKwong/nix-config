@@ -15,16 +15,26 @@ Provides a self-hosted [Sunshine](https://github.com/LizardByte/Sunshine) game a
 - **Autostart Control**: Runs automatically upon graphical login (`custom.sunshine.autoStart = true`). Can be toggled to `false` per-host if on-demand startup is preferred.
 - **Firewall Integration**: Automatically provisions open TCP (`47984, 47989, 47990, 48010`) and UDP (`47998-48000, 48002, 48010`) ports (`custom.sunshine.openFirewall = true`).
 - **Input Emulation & Permissions**: Configures `uinput` rules, grants `video` and `input` permissions, and assigns `cap_sys_admin+p` capabilities to the Sunshine binary (`custom.sunshine.capSysAdmin = true`).
-- **Opt-Out Toggle**: Can be disabled per-host in `hosts/<hostname>/config.nix`:
+- **Opt-Out & Options**: Configured via `custom.sunshine.*` in `hosts/<hostname>/config.nix`:
   ```nix
-  custom.sunshine.enable = false;
+  custom.sunshine = {
+    enable = true;
+    autoStart = true;
+    openFirewall = true;
+    capSysAdmin = true;
+    tabletDisplay = {
+      enable = true;       # Pins services.sunshine.settings.output_name = "HEADLESS-1"
+      scale = "1.6";
+      idleTimeout = 900;   # Seconds before auto-teardown (0 disables watchdog)
+    };
+  };
   ```
 
 ---
 
 ## Zero-Touch Tablet Extended Display
 
-When `custom.sunshine.tabletDisplay.enable = true` (default), the module provides an automated, zero-touch virtual second display for tablets:
+When `custom.sunshine.tabletDisplay.enable = true` (default), the module sets `services.sunshine.settings.output_name = "HEADLESS-1"` globally so all streams capture the automated virtual second display. _(To stream your physical monitor instead, set `custom.sunshine.tabletDisplay.enable = false;` in your host's `config.nix`.)_
 
 ```mermaid
 flowchart TD
@@ -56,20 +66,20 @@ flowchart TD
 
 3. **On-Demand Idle Watchdog (15-Minute Timeout)**:
    - Sunshine treats client disconnects (or tablet screen locks) as "paused" sessions to allow game reconnection, leaving `HEADLESS-1` open in Hyprland.
-   - An on-demand systemd service (`sunshine-watchdog.service`) is launched by `hypr-virtual-monitor start` and stopped on explicit quit.
-   - The watchdog periodically polls active Sunshine streaming sockets (`:47989`, `:48010`) using `ss`.
-   - If the stream remains paused or disconnected continuously for **15 minutes** (`custom.sunshine.tabletDisplay.idleTimeout = 900`), the watchdog automatically evacuates windows to workspace 1, destroys `HEADLESS-1`, and restarts Sunshine to drop stale sessions. Zero background polling occurs when not streaming.
+   - An on-demand `systemd.user` service (`sunshine-watchdog.service`, inspectable via `systemctl --user status sunshine-watchdog`) is launched by `hypr-virtual-monitor start` and stopped on explicit quit.
+   - The watchdog polls active Sunshine streaming sockets (`:47989`, `:48010`) every `15s` using `ss`.
+   - If the stream remains paused or disconnected continuously for **15 minutes** (`custom.sunshine.tabletDisplay.idleTimeout = 900`; set `0` to disable the watchdog), the watchdog automatically evacuates windows to workspace 1, destroys `HEADLESS-1`, and restarts Sunshine to drop stale sessions. Zero background polling occurs when not streaming.
 
 ### 2. Manual Virtual Monitor CLI (`hypr-virtual-monitor`)
 
-While Moonlight connections automatically provision and tear down `HEADLESS-1` via hooks, you can also control virtual displays manually:
+While Moonlight connections automatically provision and tear down `HEADLESS-1` via hooks, you can also control virtual displays manually (defaults to `2960x1848@120Hz`, scale `1.6` overridable via a 3rd argument or `TABLET_SCALE`, positioned `auto-right` with `reserved_area.top = 20`):
 
 ```bash
 # Toggle headless monitor on/off
 hypr-virtual-monitor toggle
 
-# Explicitly create or remove a virtual monitor
-hypr-virtual-monitor start HEADLESS-1
+# Explicitly create (optional custom scale) or remove a virtual monitor
+hypr-virtual-monitor start HEADLESS-1 [scale]
 hypr-virtual-monitor stop HEADLESS-1
 ```
 

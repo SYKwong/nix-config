@@ -41,13 +41,13 @@ custom.sunshine.openFirewall = true;
 # Grant cap_sys_admin for KMS/DRM capture (default: true)
 custom.sunshine.capSysAdmin = true;
 
-# Automated tablet virtual secondary display (default: true)
+# Automated tablet virtual secondary display (default: true; pins output_name = "HEADLESS-1" — disable to stream the physical display)
 custom.sunshine.tabletDisplay.enable = true;
 
 # Display scale factor for HEADLESS-1 (default: "1.6")
 custom.sunshine.tabletDisplay.scale = "1.6";
 
-# Idle watchdog timeout in seconds before auto-teardown (default: 900)
+# Idle watchdog timeout in seconds before auto-teardown (default: 900; 0 disables watchdog)
 custom.sunshine.tabletDisplay.idleTimeout = 900;
 ```
 
@@ -66,11 +66,12 @@ custom.sunshine.tabletDisplay.idleTimeout = 900;
 Sunshine runs as a systemd user service attached to `graphical-session.target`:
 
 ```bash
-# Check service status
-systemctl --user status sunshine
+# Check service and idle watchdog status
+systemctl --user status sunshine sunshine-watchdog
 
-# Follow live streaming and connection logs
+# Follow live streaming or watchdog logs
 journalctl --user -u sunshine -f
+journalctl --user -u sunshine-watchdog -n 50 --no-pager
 
 # Restart service after configuration adjustments
 systemctl --user restart sunshine
@@ -80,14 +81,14 @@ systemctl --user restart sunshine
 
 ## Manual Virtual Display Controls (`hypr-virtual-monitor`)
 
-Headless monitors can be managed manually via [`hypr-virtual-monitor`](../shell-scripts/hypr-virtual-monitor.nix):
+Headless monitors can be managed manually via [`hypr-virtual-monitor`](../shell-scripts/hypr-virtual-monitor.nix) (defaults to `2960x1848@120Hz`, scale `1.6` overridable via a 3rd argument or `TABLET_SCALE`):
 
 ```bash
 # Toggle headless monitor on/off
 hypr-virtual-monitor toggle
 
-# Explicit start or stop
-hypr-virtual-monitor start HEADLESS-1
+# Explicit start (optional custom scale) or stop
+hypr-virtual-monitor start HEADLESS-1 [scale]
 hypr-virtual-monitor stop HEADLESS-1
 ```
 
