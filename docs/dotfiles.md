@@ -9,7 +9,7 @@ The `config/` directory contains raw, non-Nix configuration files (Lua, Conf, TO
 
 ## The Out-of-Store Symlink Philosophy
 
-Standard NixOS and Home Manager setups bake configuration files directly into `/nix/store/` as read-only symlinks. While deterministic, this creates significant friction: modifying a single keybinding, prompt style, or color scheme requires executing `nrs` (NixOS-Rebuild Switch) and waiting for full flake evaluation.
+Standard NixOS and Home Manager setups bake configuration files directly into `/nix/store/` as read-only symlinks. While deterministic, this creates significant friction: modifying a single keybinding, prompt style, or color scheme requires running `nrs` (`rebuild`) and waiting for full flake evaluation.
 
 By utilizing Home Manager's `config.lib.file.mkOutOfStoreSymlink`, these files point directly to the live repository working tree (`~/nix-config/config/...`).
 
@@ -23,23 +23,39 @@ By utilizing Home Manager's `config.lib.file.mkOutOfStoreSymlink`, these files p
 
 ## Managed Configurations
 
-| Application / Directory | Target Destination in `$HOME`           | Description                                                                                                                               |
-| :---------------------- | :-------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| **`hypr/`**             | `~/.config/hypr`                        | Hyprland compositor configuration written in pure Lua (keybindings, window rules, layer rules, animations, and monitor layout utilities). |
-| **`kitty/`**            | `~/.config/kitty`                       | Kitty terminal emulator configuration, color schemes, and declarative session blueprints (e.g. `two-pane.session`, `three-pane.session`). |
-| **`foot/`**             | `~/.config/foot`                        | Minimal Foot terminal configuration used for floating TUI wrappers (`tui-wrap`).                                                          |
-| **`starship/`**         | `~/.config/starship.toml`               | Starship cross-shell prompt theme and format settings.                                                                                    |
-| **`kde/dolphin/`**      | `~/.config/dolphinrc`, `kservicemenurc` | KDE Dolphin file manager preferences and context menus (mutable dolphinstaterc is seeded via post-install).                               |
-| **`feishin/`**          | `~/.config/feishin/config.json`         | Feishin desktop music player preferences and lyrics sources.                                                                              |
-| **`qimgv/`**            | `~/.config/qimgv/qimgv.conf`            | Fast image viewer preferences and keyboard bindings.                                                                                      |
-| **`glow/`**             | `~/.config/glow`                        | CLI Markdown viewer theme and pager settings.                                                                                             |
+| Application / Directory | Target Destination in `$HOME`                                                              | Description                                                                                                                                                                     |
+| :---------------------- | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`hypr/`**             | `~/.config/hypr`                                                                           | Hyprland Lua config (keybindings, window/layer rules, animations, `scrolloverview` plugin, scrolling/master toggle, CWD-aware Kitty launcher, and gitignored `noctalia.lua`).   |
+| **`kitty/`**            | `~/.config/kitty`                                                                          | Kitty terminal config (`allow_remote_control socket-only`), Catppuccin theme, `focus_watcher.py` (inactive pane dimming), and `.session` blueprints (`two-pane`, `three-pane`). |
+| **`foot/`**             | `~/.config/foot`                                                                           | Minimal Foot terminal configuration used by `foot --server` / `footclient` for floating TUI wrappers (`tui-wrap`).                                                              |
+| **`starship/`**         | `~/.config/starship.toml`                                                                  | Starship cross-shell prompt theme and format settings.                                                                                                                          |
+| **`kde/dolphin/`**      | `~/.config/dolphinrc`, `~/.config/kservicemenurc` _(plus `~/.local/state/dolphinstaterc`)_ | KDE Dolphin preferences and context menus (`dolphinstaterc` is a mutable template seeded once to `~/.local/state/` by `post-install`, not symlinked).                           |
+| **`feishin/`**          | `~/.config/feishin/config.json`                                                            | Feishin desktop music player preferences and lyrics sources.                                                                                                                    |
+| **`qimgv/`**            | `~/.config/qimgv/qimgv.conf`                                                               | Fast image viewer preferences and keyboard bindings.                                                                                                                            |
+| **`glow/`**             | `~/.config/glow`                                                                           | CLI Markdown viewer theme and pager settings.                                                                                                                                   |
+
+---
+
+## Live Reloading
+
+Because symlinked dotfiles point directly into your working repository, most edits take effect without rebuilding NixOS:
+
+| Application       | Config Path           | Live Reload Method                                                                                                                                                                  |
+| :---------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hyprland**      | `config/hypr/`        | `hyprctl reload`                                                                                                                                                                    |
+| **Kitty**         | `config/kitty/`       | `Ctrl + Shift + F5` reloads `kitty.conf` and themes in existing windows; edits to `focus_watcher.py` or `.session` files apply to newly launched Kitty instances.                   |
+| **Foot**          | `config/foot/`        | Restart `foot --server` (`pkill foot && uwsm-app -- foot --server &`). Closing/relaunching `tui-wrap` (`footclient`) alone does not reload `foot.ini`.                              |
+| **Starship**      | `config/starship/`    | Instant (reflected on the next shell prompt).                                                                                                                                       |
+| **Dolphin / KDE** | `config/kde/dolphin/` | `systemctl --user try-restart plasma-dolphin.service` for `dolphinrc`/`kservicemenurc`. (`dolphinstaterc` is copied, not symlinked — copy manually to `~/.local/state/` if edited.) |
+| **Feishin**       | `config/feishin/`     | Fully quit from the system tray and relaunch (`window_exit_to_tray = true`; editing `config.json` while hidden in the tray risks overwrite on exit).                                |
+| **Qimgv / Glow**  | `config/<app>/`       | Close and relaunch application.                                                                                                                                                     |
 
 ---
 
 ## Adding a New Out-of-Store Dotfile
 
 1. Create the configuration file or folder in `./config/<app>/`.
-2. Register the mapping in `home/misc/dotfile.nix` under the `files` attribute set:
+2. Register the mapping in `home/misc/dotfile.nix` under `files`, where the **key** is relative to `~/.config/` and the **value** is relative to `config/`:
    ```nix
    files = {
      "my-app/config.conf" = "my-app/config.conf";
@@ -58,7 +74,7 @@ In Hyprland, global window decorations (`config/hypr/hyprland/looknfeel.lua`) en
 
 #### The Architectural Difference: Gecko vs. Chromium
 
-- **Chromium / Helium (`UseOzonePlatform`)**: Promotes video players into independent Wayland subsurfaces (`wl_subsurface`). Video quads remain 100% opaque regardless of the compositor's window-level alpha multiplier.
+- **Chromium / Helium (`--ozone-platform-hint=auto`)**: Promotes video players into independent Wayland subsurfaces (`wl_subsurface`). Video quads remain 100% opaque regardless of the compositor's window-level alpha multiplier.
 - **Gecko / Zen Browser (`WebRender`)**: Flattens the entire web page, DOM overlays, and `<video>` tags into a single unified top-level `wl_surface`. Hyprland applies the 0.95 alpha multiplier across the entire buffer indiscriminately, which previously forced users to fullscreen videos to trigger `fullscreen-force-opaque`.
 
 #### The Declarative Helper (`make_browser_tab_opaque`)
@@ -140,4 +156,4 @@ Background dimming (`dim_around = true`) is opt-in rather than applied globally 
 
 - **`apply_centered_float` & `float_and_center`**: Both helpers center and size floating windows without enabling `dim_around` by default.
 - **Opt-In Rules (`dim_around = true`)**: Enabled explicitly for modal dialogs and focused utility popups—`noctalia`, `zen-popups`, `vpn` (`Nordvpn-gui`), `hyprland-file-chooser` (`xdg-desktop-portal-gtk`), `dolphin-confirmation-dialog`, and secondary LINE popout windows (`float_and_center(..., { dim_around = true })`).
-- **Un-Dimmed Floats**: Floating TUI wrappers (`tui-float.*`), media viewers (`qimgv`, `mpv`), Dolphin progress dialogs, and Wine/Proton tools (`gaming_float`) omit `dim_around`.
+- **Un-Dimmed Floats**: Floating TUI wrappers (`tui-float.*`), media viewers (`qimgv`, `mpv`), Dolphin progress dialogs, Steam subwindows (`steam-subwindows`), and Wine/Proton tools (`gaming_float`) omit `dim_around`.

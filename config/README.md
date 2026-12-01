@@ -6,7 +6,7 @@ This directory contains raw, non-Nix configuration files (Lua, Conf, TOML, INI, 
 
 ## Out-of-Store Symlinks
 
-Standard NixOS / Home Manager configurations bake dotfiles directly into `/nix/store/` as read-only files. Modifying a setting would require running `nrs` (NixOS-Rebuild Switch) and waiting for evaluation.
+Standard NixOS / Home Manager configurations bake dotfiles directly into `/nix/store/` as read-only files. Modifying a setting would require running `nrs` (`rebuild`) and waiting for evaluation.
 
 By using `config.lib.file.mkOutOfStoreSymlink` in [`home/misc/dotfile.nix`](../home/misc/dotfile.nix), these files point directly back to this repository directory (`./config/...`).
 
@@ -19,38 +19,39 @@ By using `config.lib.file.mkOutOfStoreSymlink` in [`home/misc/dotfile.nix`](../h
 
 ## Managed Configurations
 
-| Directory          | Target Destination                                                   | Description                                                                                                                               |
-| :----------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| **`hypr/`**        | `~/.config/hypr`                                                     | Hyprland compositor configuration written in pure Lua (keybinds, window rules, layer rules, animations, layout utilities).                |
-| **`kitty/`**       | `~/.config/kitty`                                                    | Kitty terminal emulator configuration, color schemes, and declarative session blueprints (e.g. `two-pane.session`, `three-pane.session`). |
-| **`foot/`**        | `~/.config/foot`                                                     | Minimal Foot terminal configuration used for floating TUI wrappers (`tui-wrap`).                                                          |
-| **`starship/`**    | `~/.config/starship.toml`                                            | Starship cross-shell prompt theme and format settings.                                                                                    |
-| **`kde/dolphin/`** | `~/.config/dolphinrc`, `kservicemenurc`, `dolphinstaterc` (template) | KDE Dolphin file manager preferences and context menus. (`dolphinstaterc` template is seeded to `~/.local/state/` via `post-install`).    |
-| **`qimgv/`**       | `~/.config/qimgv/qimgv.conf`                                         | Fast image viewer settings.                                                                                                               |
-| **`glow/`**        | `~/.config/glow`                                                     | CLI Markdown viewer theme and pager settings.                                                                                             |
-| **`feishin/`**     | `~/.config/feishin/config.json`                                      | Feishin desktop music player preferences and lyrics sources.                                                                              |
+| Directory          | Target Destination                                                                         | Description                                                                                                                                                         |
+| :----------------- | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`hypr/`**        | `~/.config/hypr`                                                                           | Hyprland Lua config (keybinds, window/layer rules, animations, `scrolloverview`, scrolling/master toggle, CWD-aware Kitty launcher, and gitignored `noctalia.lua`). |
+| **`kitty/`**       | `~/.config/kitty`                                                                          | Kitty terminal config, Catppuccin theme, `focus_watcher.py` (inactive pane dimming), and `.session` blueprints (`two-pane.session`, `three-pane.session`).          |
+| **`foot/`**        | `~/.config/foot`                                                                           | Minimal Foot terminal configuration used by `foot --server` / `footclient` for floating TUI wrappers (`tui-wrap`).                                                  |
+| **`starship/`**    | `~/.config/starship.toml`                                                                  | Starship cross-shell prompt theme and format settings.                                                                                                              |
+| **`kde/dolphin/`** | `~/.config/dolphinrc`, `~/.config/kservicemenurc` _(plus `~/.local/state/dolphinstaterc`)_ | KDE Dolphin preferences and context menus (`dolphinstaterc` is a mutable template seeded once to `~/.local/state/` by `post-install`, not symlinked).               |
+| **`feishin/`**     | `~/.config/feishin/config.json`                                                            | Feishin desktop music player preferences and lyrics sources.                                                                                                        |
+| **`qimgv/`**       | `~/.config/qimgv/qimgv.conf`                                                               | Fast image viewer settings and keyboard bindings.                                                                                                                   |
+| **`glow/`**        | `~/.config/glow`                                                                           | CLI Markdown viewer theme and pager settings.                                                                                                                       |
 
 ---
 
 ## Live Reload Cheatsheet
 
-Because files are symlinked out-of-store directly to the working repository, edits take effect immediately upon reloading the client:
+Because files are symlinked out-of-store directly to the working repository, edits take effect without rebuilding NixOS:
 
-| Application                | Config Path           | Live Reload Method                          |
-| :------------------------- | :-------------------- | :------------------------------------------ |
-| **Hyprland**               | `config/hypr/`        | `hyprctl reload`                            |
-| **Kitty**                  | `config/kitty/`       | `Ctrl + Shift + F5`                         |
-| **Foot**                   | `config/foot/`        | Close and relaunch `tui-wrap` / Foot        |
-| **Starship**               | `config/starship/`    | Instant (reflected on next terminal prompt) |
-| **Dolphin / KDE**          | `config/kde/dolphin/` | Close and restart application               |
-| **Feishin / Qimgv / Glow** | `config/<app>/`       | Close and restart application               |
+| Application       | Config Path           | Live Reload Method                                                                                                                  |
+| :---------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Hyprland**      | `config/hypr/`        | `hyprctl reload`                                                                                                                    |
+| **Kitty**         | `config/kitty/`       | `Ctrl + Shift + F5` for `kitty.conf`/themes; new Kitty instance for `focus_watcher.py` or `.session` files                          |
+| **Foot**          | `config/foot/`        | Restart `foot --server` (`pkill foot && uwsm-app -- foot --server &`); relaunching `tui-wrap` (`footclient`) does not reload config |
+| **Starship**      | `config/starship/`    | Instant (reflected on next terminal prompt)                                                                                         |
+| **Dolphin / KDE** | `config/kde/dolphin/` | `systemctl --user try-restart plasma-dolphin.service` (`dolphinstaterc` is copied, not symlinked — copy manually if editing)        |
+| **Feishin**       | `config/feishin/`     | Fully quit from the system tray (`window_exit_to_tray = true`) and relaunch                                                         |
+| **Qimgv / Glow**  | `config/<app>/`       | Close and restart application                                                                                                       |
 
 ---
 
 ## Adding a New Out-of-Store Dotfile
 
 1. Create the configuration file or folder in `./config/<app>/`.
-2. Register the mapping in [`home/misc/dotfile.nix`](../home/misc/dotfile.nix) under the `files` attribute set:
+2. Register the mapping in [`home/misc/dotfile.nix`](../home/misc/dotfile.nix) under `files` (key relative to `~/.config/`, value relative to `config/`):
    ```nix
    files = {
      "my-app/config.conf" = "my-app/config.conf";
