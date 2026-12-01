@@ -16,9 +16,16 @@ Declare `nix-flatpak` in `inputs` of `flake.nix`. Check [nix-flatpak releases](h
 ```nix
 inputs = {
   # ...
-  # Check https://github.com/gmodena/nix-flatpak/releases for the latest release tag (e.g. v0.7.0, v0.8.0, etc.)
+  # Check https://github.com/gmodena/nix-flatpak/releases for the latest release tag (e.g. v0.8.0+)
   nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=vX.Y.Z";
 };
+```
+
+After creating the module files below, stage them and lock the new input before rebuilding:
+
+```bash
+git add modules/flatpak
+nix flake lock --update-input nix-flatpak
 ```
 
 ---
@@ -141,7 +148,7 @@ Flatpak packages are identified by their reverse-DNS App ID:
 
 ## 7. Configuring Custom Remotes
 
-Flathub is pre-configured by default. To declare third-party or beta repositories:
+Flathub is pre-configured by default. Because setting `services.flatpak.remotes` **replaces** the default remote list, keep `flathub` included when adding third-party or beta repositories:
 
 ```nix
 services.flatpak.remotes = [
@@ -160,10 +167,10 @@ services.flatpak.remotes = [
 
 ## 8. Sandbox Permissions & Overrides
 
-Sandbox permissions and environment variables can be declared globally in `modules/flatpak/default.nix` or per-host in `hosts/<hostname>/flatpak.nix`:
+Sandbox permissions and environment variables can be declared globally in `modules/flatpak/default.nix` or per-host in `hosts/<hostname>/flatpak.nix` using `services.flatpak.overrides.settings` (`nix-flatpak` `v0.8.0+`; older `v0.7.x` releases declared `global` and app IDs directly under `services.flatpak.overrides`):
 
 ```nix
-services.flatpak.overrides = {
+services.flatpak.overrides.settings = {
   # Global overrides for all Flatpak applications on this host:
   global = {
     Context.filesystems = [ "xdg-download" ];
