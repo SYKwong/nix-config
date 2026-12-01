@@ -1,7 +1,11 @@
 local MAX_PREVIEW_COMMITS = 3
+local DISMISSED_STATE_FILENAME = "dismissed.json"
 
 local isChecking = false
 local checkGeneration = 0
+local latestRepos = {}
+local dismissedHashes = {}
+local lastDismissNonce = 0
 
 local function trim(text)
 	if not text then
@@ -60,33 +64,162 @@ local function applyPollInterval()
 	noctalia.setUpdateInterval(settings.intervalMs)
 end
 
-local function applyResults(allRepos)
-	table.sort(allRepos, function(a, b)
-		if a.outOfSync ~= b.outOfSync then
-			return a.outOfSync
+local function dismissedFilePath()
+	local dataDir = noctalia.pluginDataDir()
+	if type(dataDir) ~= "string" or dataDir == "" then
+		return nil
+	end
+	return dataDir .. "/" .. DISMISSED_STATE_FILENAME
+end
+
+local function loadDismissedHashes()
+	local filePath = dismissedFilePath()
+	if not filePath then
+		return {}
+	end
+	local contents = noctalia.readFile(filePath)
+	if type(contents) ~= "string" or contents == "" then
+		return {}
+	end
+	local decoded = noctalia.json.decode(contents)
+	if type(decoded) ~= "table" then
+		return {}
+	end
+	local sanitized = {}
+	for repoName, remoteHash in pairs(decoded) do
+		if type(repoName) == "string" and type(remoteHash) == "string" and remoteHash ~= "" then
+			sanitized[repoName] = remoteHash
+		end
+	end
+	return sanitized
+end
+
+local function saveDismissedHashes()
+	local filePath = dismissedFilePath()
+	if not filePath then
+		return
+	end
+	local encoded = noctalia.json.encode(dismissedHashes)
+	if type(encoded) == "string" then
+		noctalia.writeFile(filePath, encoded)
+	end
+end
+
+local function isRepoDismissed(repo)
+	return repo.outOfSync
+		and type(repo.remoteHash) == "string"
+		and repo.remoteHash ~= ""
+		and dismissedHashes[repo.name] == repo.remoteHash
+end
+
+local function pruneStaleDismissals(allRepos)
+	local reposByName = {}
+	for _, repo in ipairs(allRepos) do
+		reposByName[repo.name] = repo
+	end
+
+	local changed = false
+	for repoName, dismissedHash in pairs(dismissedHashes) do
+		local repo = reposByName[repoName]
+		if not repo then
+			dismissedHashes[repoName] = nil
+			changed = true
+		elseif repo.remoteChecked ~= false then
+			if not repo.outOfSync or repo.remoteHash ~= dismissedHash then
+				dismissedHashes[repoName] = nil
+				changed = true
+			end
+		end
+	end
+	if changed then
+		saveDismissedHashes()
+	end
+end
+
+local function repoSortRank(repo)
+	if repo.outOfSync and not repo.dismissed then
+		return 1
+	end
+	if repo.outOfSync then
+		return 2
+	end
+	return 3
+end
+
+local function applyDisplayState(allRepos)
+	latestRepos = allRepos
+	for _, repo in ipairs(latestRepos) do
+		repo.dismissed = isRepoDismissed(repo)
+	end
+
+	table.sort(latestRepos, function(a, b)
+		local rankA = repoSortRank(a)
+		local rankB = repoSortRank(b)
+		if rankA ~= rankB then
+			return rankA < rankB
 		end
 		return a.name < b.name
 	end)
 
-	local outOfSyncNames = {}
-	for _, repo in ipairs(allRepos) do
-		if repo.outOfSync then
-			table.insert(outOfSyncNames, repo.name)
+	local visibleOutOfSyncNames = {}
+	for _, repo in ipairs(latestRepos) do
+		if repo.outOfSync and not repo.dismissed then
+			table.insert(visibleOutOfSyncNames, repo.name)
 		end
 	end
 
-	noctalia.state.set("repos", allRepos)
-	noctalia.state.set("checking", false)
+	noctalia.state.set("repos", latestRepos)
+	noctalia.state.set("checking", isChecking)
 
-	if #outOfSyncNames > 0 then
-		barWidget.setText(tostring(#outOfSyncNames))
-		barWidget.setTooltip("Out of sync: " .. table.concat(outOfSyncNames, ", "))
+	if #visibleOutOfSyncNames > 0 then
+		barWidget.setText(tostring(#visibleOutOfSyncNames))
+		barWidget.setTooltip("Out of sync: " .. table.concat(visibleOutOfSyncNames, ", "))
 		barWidget.setVisible(true)
 	else
 		barWidget.setText("")
 		barWidget.clearTooltip()
 		barWidget.setVisible(false)
 	end
+end
+
+local function applyResults(allRepos)
+	pruneStaleDismissals(allRepos)
+	applyDisplayState(allRepos)
+end
+
+local function dismissTargets(targets)
+	if type(targets) ~= "table" then
+		return
+	end
+	local changed = false
+	for repoName, remoteHash in pairs(targets) do
+		if type(repoName) == "string" and type(remoteHash) == "string" and remoteHash ~= "" then
+			if dismissedHashes[repoName] ~= remoteHash then
+				dismissedHashes[repoName] = remoteHash
+				changed = true
+			end
+		end
+	end
+	if changed then
+		saveDismissedHashes()
+	end
+	applyDisplayState(latestRepos)
+end
+
+local function dismissAllOutOfSync()
+	local targets = {}
+	for _, repo in ipairs(latestRepos) do
+		if repo.outOfSync and type(repo.remoteHash) == "string" and repo.remoteHash ~= "" then
+			targets[repo.name] = repo.remoteHash
+		end
+	end
+	dismissTargets(targets)
+end
+
+local function resetDismissals()
+	dismissedHashes = {}
+	saveDismissedHashes()
+	applyDisplayState(latestRepos)
 end
 
 local function checkAllRepos()
@@ -133,6 +266,7 @@ local function checkAllRepos()
 					remote = repo.remote,
 					branch = repo.branch,
 					outOfSync = false,
+					remoteChecked = false,
 					behindCount = 0,
 					commits = {},
 					localHash = "",
@@ -150,6 +284,7 @@ local function checkAllRepos()
 					remote = repo.remote,
 					branch = repo.branch,
 					outOfSync = false,
+					remoteChecked = false,
 					behindCount = 0,
 					commits = {},
 					localHash = "",
@@ -177,6 +312,7 @@ local function checkAllRepos()
 							remote = repo.remote,
 							branch = repo.branch,
 							outOfSync = false,
+							remoteChecked = remoteResult.exitCode == 0,
 							behindCount = 0,
 							commits = {},
 							localHash = string.sub(localHash, 1, 7),
@@ -255,6 +391,20 @@ noctalia.state.watch("refresh_nonce", function()
 	checkAllRepos()
 end)
 
+noctalia.state.watch("dismiss_request", function()
+	local request = noctalia.state.get("dismiss_request")
+	if type(request) ~= "table" then
+		return
+	end
+	local nonce = tonumber(request.nonce) or 0
+	if nonce <= lastDismissNonce then
+		return
+	end
+	lastDismissNonce = nonce
+	dismissTargets(request.targets)
+end)
+
+dismissedHashes = loadDismissedHashes()
 applyPollInterval()
 barWidget.setGlyph("refresh")
 barWidget.setText("")
@@ -277,5 +427,9 @@ end
 function onIpc(event)
 	if event == "refresh" then
 		checkAllRepos()
+	elseif event == "clear" then
+		dismissAllOutOfSync()
+	elseif event == "reset" then
+		resetDismissals()
 	end
 end

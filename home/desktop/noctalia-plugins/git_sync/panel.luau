@@ -21,17 +21,42 @@ local function triggerRefresh()
 	noctalia.state.set("refresh_nonce", nonce + 1)
 end
 
+local function dismissRepos(reposToDismiss)
+	local targets = {}
+	local hasTarget = false
+	for _, repo in ipairs(reposToDismiss) do
+		if repo.outOfSync and type(repo.remoteHash) == "string" and repo.remoteHash ~= "" then
+			targets[repo.name] = repo.remoteHash
+			hasTarget = true
+		end
+	end
+	if not hasTarget then
+		return
+	end
+	local existing = noctalia.state.get("dismiss_request")
+	local previousNonce = type(existing) == "table" and tonumber(existing.nonce) or 0
+	noctalia.state.set("dismiss_request", {
+		nonce = previousNonce + 1,
+		targets = targets,
+	})
+end
+
 local function statusText(repo)
 	if not repo.outOfSync then
 		return "Up to date"
 	end
+	local baseStatus
 	if repo.behindCount == 1 then
-		return "1 commit behind"
+		baseStatus = "1 commit behind"
+	elseif repo.behindCount > 1 then
+		baseStatus = tostring(repo.behindCount) .. " commits behind"
+	else
+		baseStatus = "Update available (" .. repo.remoteHash .. ")"
 	end
-	if repo.behindCount > 1 then
-		return tostring(repo.behindCount) .. " commits behind"
+	if repo.dismissed then
+		return baseStatus .. " (dismissed)"
 	end
-	return "Update available (" .. repo.remoteHash .. ")"
+	return baseStatus
 end
 
 local renderPanel
@@ -125,10 +150,10 @@ renderPanel = function()
 	local checking = noctalia.state.get("checking") == true
 	local updateCommands = noctalia.getConfig("update_commands") or {}
 
-	local outOfSyncRepos = {}
+	local activeOutOfSyncRepos = {}
 	for _, repo in ipairs(allRepos) do
-		if repo.outOfSync then
-			table.insert(outOfSyncRepos, repo)
+		if repo.outOfSync and not repo.dismissed then
+			table.insert(activeOutOfSyncRepos, repo)
 		end
 	end
 
@@ -143,28 +168,40 @@ renderPanel = function()
 		}),
 	}
 
-	if #outOfSyncRepos > 0 then
+	if #activeOutOfSyncRepos > 0 then
 		table.insert(
 			headerChildren,
-			ui.button({
-				text = "Update All",
-				variant = "primary",
-				controlSize = "sm",
-				onClick = function()
-					local launchedCustom = false
-					for _, repo in ipairs(outOfSyncRepos) do
-						local hasCustom = type(updateCommands) == "table"
-							and updateCommands[repo.name] ~= nil
-							and updateCommands[repo.name] ~= ""
-						if hasCustom then
-							launchedCustom = true
-						end
-						runRepoUpdate(repo, updateCommands, false)
-					end
-					if launchedCustom then
+			ui.row({ align = "center", gap = 8 }, {
+				ui.button({
+					text = "Clear",
+					variant = "ghost",
+					controlSize = "sm",
+					tooltip = "Dismiss current updates until newer remote commits arrive",
+					onClick = function()
+						dismissRepos(activeOutOfSyncRepos)
 						panel.close()
-					end
-				end,
+					end,
+				}),
+				ui.button({
+					text = "Update All",
+					variant = "primary",
+					controlSize = "sm",
+					onClick = function()
+						local launchedCustom = false
+						for _, repo in ipairs(activeOutOfSyncRepos) do
+							local hasCustom = type(updateCommands) == "table"
+								and updateCommands[repo.name] ~= nil
+								and updateCommands[repo.name] ~= ""
+							if hasCustom then
+								launchedCustom = true
+							end
+							runRepoUpdate(repo, updateCommands, false)
+						end
+						if launchedCustom then
+							panel.close()
+						end
+					end,
+				}),
 			})
 		)
 	end
@@ -188,11 +225,37 @@ renderPanel = function()
 		local repoRows = {}
 		for _, repo in ipairs(allRepos) do
 			local isBusy = busyRepos[repo.name] == true
+			local isActiveOutOfSync = repo.outOfSync and not repo.dismissed
 			local rightControl
-			if repo.outOfSync then
+			if isActiveOutOfSync then
+				rightControl = ui.row({ align = "center", gap = 6 }, {
+					ui.button({
+						glyph = "close",
+						variant = "ghost",
+						controlSize = "sm",
+						tooltip = "Dismiss until next commit",
+						enabled = not isBusy,
+						onClick = function()
+							dismissRepos({ repo })
+							if #activeOutOfSyncRepos <= 1 then
+								panel.close()
+							end
+						end,
+					}),
+					ui.button({
+						text = isBusy and "Updating..." or "Update",
+						variant = "primary",
+						controlSize = "sm",
+						enabled = not isBusy,
+						onClick = function()
+							runRepoUpdate(repo, updateCommands, true)
+						end,
+					}),
+				})
+			elseif repo.outOfSync then
 				rightControl = ui.button({
 					text = isBusy and "Updating..." or "Update",
-					variant = "primary",
+					variant = "outline",
 					controlSize = "sm",
 					enabled = not isBusy,
 					onClick = function()
@@ -220,7 +283,7 @@ renderPanel = function()
 							ui.label({
 								text = statusText(repo),
 								fontSize = 13,
-								color = repo.outOfSync and "primary" or "on_surface_variant",
+								color = isActiveOutOfSync and "primary" or "on_surface_variant",
 								textAlign = "start",
 							}),
 						}),
