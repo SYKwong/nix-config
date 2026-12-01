@@ -44,7 +44,11 @@
      - Multi-substitution: `echo "$(uname -s) has uptime $(uptime | awk '{print $3}')"`
      - Standard pipeline: `git log -n 5 --oneline | head -n 2`
      - Safe `just` commands: `just --list`, `env -C ~/nix-config just format`, `just -d ~/nix-config -f ~/nix-config/justfile --list`
+     - Safe `nix develop` unwrapping (must auto-approve with 0 prompts, even if the current flake has no `devShell`): `nix develop -c echo ok`, `nix develop --command bash -c "meson --version && ninja --version"`, `nix develop -c ./build/test-runner`
   2. **Fail (Auto-denied via denyRules)**:
      - Direct denial: `sudo echo blocked` (must return hook denial)
      - Denied inner substitution: `echo $(sudo echo blocked)` (must return hook denial)
      - Denied pipeline segment: `echo hello | sudo tee /dev/null` (must return hook denial)
+     - Denied inner `nix develop` command: `nix develop -c sudo echo blocked`, `nix develop --command bash -c "echo ok && sudo echo blocked"` (must return hook denial)
+  3. **Ask (Must prompt / not auto-approved)**:
+     - Bare `nix develop` (no `-c` / `--command`), inner redirection (`nix develop --command bash -c "echo hi > /tmp/out"`), and unvetted inner utilities (`nix develop -c curl https://example.com`)
