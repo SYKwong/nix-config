@@ -9,18 +9,18 @@ The `home/` directory contains declarative user-space configurations managed by 
 
 ## Directory Taxonomy
 
-| Category        | Path             | Description                                                                                                                         |
-| :-------------- | :--------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **`core/`**     | `home/core/`     | Baseline user environment (`xdg.userDirs`, default folder structures).                                                              |
-| **`cli/`**      | `home/cli/`      | Terminal utilities (`atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`, `antigravity`). |
-| **`desktop/`**  | `home/desktop/`  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management).                                                      |
-| **`browsers/`** | `home/browsers/` | Web browsers (Zen Browser, Helium).                                                                                                 |
-| **`editors/`**  | `home/editors/`  | Text editors, primarily NixVim (declarative Neovim) and Zed.                                                                        |
-| **`media/`**    | `home/media/`    | Media players and desktop streaming (`feishin`, `mpv`, `jellyfin-desktop`).                                                         |
-| **`shell/`**    | `home/shell/`    | Fish shell configuration, interactive prompts, completions, and aliases (`alias.nix`).                                              |
-| **`social/`**   | `home/social/`   | Messaging and social clients (`vesktop`).                                                                                           |
-| **`theme/`**    | `home/theme/`    | GTK theme settings and Stylix user-level overrides.                                                                                 |
-| **`misc/`**     | `home/misc/`     | System glue: out-of-store dotfile symlinking (`dotfile.nix`), and custom/hidden desktop entries.                                    |
+| Category        | Path             | Description                                                                                                                           |
+| :-------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| **`core/`**     | `home/core/`     | Baseline user environment (`xdg.userDirs`, default folder structures).                                                                |
+| **`cli/`**      | `home/cli/`      | Terminal utilities (`antigravity`, `atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`).   |
+| **`desktop/`**  | `home/desktop/`  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management, `git_sync` plugin).                                     |
+| **`browsers/`** | `home/browsers/` | Web browsers (Zen Browser, Helium).                                                                                                   |
+| **`editors/`**  | `home/editors/`  | Text editors, primarily NixVim (declarative Neovim) and Zed.                                                                          |
+| **`media/`**    | `home/media/`    | Media players and desktop streaming (`feishin`, `mpv`, `jellyfin-desktop`).                                                           |
+| **`shell/`**    | `home/shell/`    | Fish shell functions/theme/history merge, Starship prompt (`fish.nix`), and shell aliases (`alias.nix`).                              |
+| **`social/`**   | `home/social/`   | Messaging and social clients (`vesktop`).                                                                                             |
+| **`theme/`**    | `home/theme/`    | GTK dark-mode defaults and opt-in Stylix user targets (`gtk`, `kde`, `qt`; `autoEnable = false` globally).                            |
+| **`misc/`**     | `home/misc/`     | System glue: out-of-store dotfiles (`dotfile.nix`), custom/hidden desktop entries, and KDE Sycoca invalidation (`desktop-cache.nix`). |
 
 ---
 
@@ -32,7 +32,7 @@ Modules in `home/` operate strictly within user space. Packages are declared via
 
 ### 2. Live Out-of-Store Dotfiles
 
-Fast-iterating configuration files (Hyprland Lua scripts, Kitty, and Foot configurations) are not baked into the read-only Nix store. Instead, they reside in `config/` and are symlinked directly via `config.lib.file.mkOutOfStoreSymlink` in `home/misc/dotfile.nix`. See the [Out-of-Store Dotfiles](/nix-config/dotfiles/) guide for details.
+Fast-iterating configuration files (such as Hyprland Lua scripts, Kitty, and Foot configurations) are not baked into the read-only Nix store. Instead, they reside in `config/` and are symlinked directly via `config.lib.file.mkOutOfStoreSymlink` in `home/misc/dotfile.nix`. See the [Out-of-Store Dotfiles](/nix-config/dotfiles/) guide for details.
 
 ### 3. Desktop Entries & Application Hiding
 
@@ -44,14 +44,14 @@ Common configurations are shared by all machines. If a machine requires unique u
 
 ### 5. Declarative Application State Merging
 
-For applications that persist local JSON/INI configurations directly in mutable profile paths (such as Helium Browser's Chromium preferences), configuration values are declared as Nix attribute sets, rendered via `pkgs.writeText`, and merged into `$HOME` during Home Manager activation hooks (`home.activation.<name>`) using `jq` deep-merging to prevent user profile state erasure.
+For applications that persist mutable JSON state directly in profile paths (such as Helium Browser's Chromium `Preferences`), configuration values are declared as Nix attribute sets, rendered via `pkgs.writeText`, and merged into `$HOME` during Home Manager activation hooks (`home.activation.<name>`) using `jq` deep-merging to prevent user profile state erasure.
 
-### 6. Category-Scoped Media Playlists
+### 6. Workload-Segmented Media Players
 
 Desktop media players are segmented by workload:
 
 - **`feishin`**: Navidrome / Subsonic music streaming client with out-of-store configuration.
-- **`mpv`**: General media player configured with `autocreate-playlist = "same"` (enqueuing neighboring tracks) and `vo = "gpu-next"` with `target-colorspace-hint-mode = "source"` for automated HDR handoff under Hyprland's `cm_auto_hdr`. Compositor blur and transparency are eliminated via Hyprland window rules (`force_rgbx = true` and `opaque = true`).
+- **`mpv`**: General media player configured with `autocreate-playlist = "same"` (enqueuing neighboring tracks) and `vo = "gpu-next"` with `target-colorspace-hint = true` / `target-colorspace-hint-mode = "source"` (note: Hyprland HDR output is currently disabled on `mini-pc-k8` via `supports_hdr = -1`, while `framework16` runs SDR `dcip3`). Compositor blur and transparency are eliminated via Hyprland window rules (`force_rgbx = true` and `opaque = true`).
 - **`jellyfin-desktop`**: TV and movie streaming from local Jellyfin media servers.
 
 ### 7. Shell History & Smart Suggestions (`atuin` + `atuin-to-fish`)
@@ -59,13 +59,13 @@ Desktop media players are segmented by workload:
 Shell history is synchronized across devices headlessly via Atuin (`home/cli/atuin.nix`):
 
 - **Headless Sync**: Atuin operates purely as a background synchronization engine without intercepting terminal keybindings (`Ctrl+R` and Up-arrow remain native to FZF and Fish).
-- **Declarative Authentication**: Atuin automatically authenticates across the fleet using credentials stored in `secrets/atuin-credentials.age` via `atuin-auto-login` (integrated into systemd user services, `rebuild`, and `atuin-to-fish`), eliminating interactive login prompts. See [Atuin Shell History Sync Setup](/nix-config/secrets/#4-atuin-shell-history-sync-setup-atuin-credentialsage) for instructions on registering or obtaining your 24-word encryption key.
+- **Declarative Authentication**: Atuin automatically authenticates across the fleet using credentials stored in `secrets/atuin-credentials.age` via `atuin-auto-login` (invoked by `systemd.user.services.atuin-auto-login`, `atuin-to-fish` during `rebuild`, and `post-install --auth` / `--auth-only`), eliminating interactive login prompts. See [Atuin Shell History Sync Setup](/nix-config/secrets/#4-atuin-shell-history-sync-setup-atuin-credentialsage) for instructions on registering or obtaining your 24-word encryption key.
 - **Autosuggestion Bridging**: Fish's inline ghost-text autosuggestions query local Fish history. To keep suggestions populated with synced commands across machines, `atuin-to-fish` runs automatically at the start of `rebuild` (`nrs`), extracting newly synced commands from Atuin and merging them into Fish history.
 - **Live Prompt Sync**: `fish/conf.d/history-merge.fish` merges newly written commands on prompt, ensuring open sessions immediately reflect incoming suggestions.
 
 ### 8. Declarative Zen Browser Pins & Essentials (`home/browsers/zen.nix`)
 
-Zen Browser workspaces, pinned tabs, and global essentials are managed declaratively via `programs.zen-browser.profiles.<name>.pins` through `inputs.zen-browser.homeModules.beta`:
+Zen Browser pinned tabs and global essentials are managed declaratively via `programs.zen-browser.profiles.<name>.pins` through `inputs.zen-browser.homeModules.beta`:
 
 - **Pin Identification (`id`)**: Every pin requires a unique RFC 4122 Version 4 UUID string. Generate a fresh ID via the standard CLI command `uuidgen`:
   ```bash
@@ -95,35 +95,33 @@ To initialize cross-machine agent memory across your fleet:
 3. **Scaffold Directory Structure**:
    ```bash
    mkdir -p ~/Projects/dev-notes/projects
-   touch ~/Projects/dev-notes/global.md
    ```
-   - **`global.md`**: Cross-project user preferences, common hardware quirks, and fleet conventions.
-   - **`projects/<repo-name>.md`**: Per-project learnings, API keys/environment notes, and architecture workarounds for external codebases (e.g. `nixpkgs.md`, `linux-kernel.md`).
+   - **`projects/<repo-name>.md`**: Per-project learnings, environment notes, and architecture workarounds for external codebases (e.g. `nixpkgs.md`, `linux-kernel.md`).
 
 #### Just-in-Time Lifecycle Hooks
 
 Instead of continuous background daemons, synchronization is automated just-in-time via `home/cli/antigravity.nix`:
 
 - **`SessionStart`**: Automatically runs `git pull --rebase --autostash -q` in `~/Projects/dev-notes` before your first prompt.
-- **`Stop`**: Automatically checks for unstaged notes changes upon conversation completion, commits them, and pushes to remote.
+- **`Stop`**: Checks `git status --porcelain` (detecting untracked, unstaged, and staged changes) upon conversation completion, stages with `git add -A`, commits, and pushes to remote.
 - **Offline Resilient**: Uses SSH guards (`BatchMode=yes`, `ConnectTimeout=3`). If working offline (or before `dev-notes` is cloned), the hooks safely bypass in milliseconds without blocking prompt execution.
 
 #### Execution Mode & Permission Policy
 
-Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/cli/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode) and `toolPermission = "request-review"`. This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while everything else requires interactive approval.
+Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/cli/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode) and `toolPermission = "request-review"`. This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while `permissions.ask` guards destructive/mutating actions (`git commit/push/reset/restore`, `nixos-rebuild`, `rm`) and `permissions.deny` hard-blocks `sudo`, `dd`, `mkfs.*`, `rm -rf /`, `~/.ssh`, and `.git` directories.
 
 #### Pre-Approved Git Workspaces
 
-To streamline multi-repo workflows without interactive permission prompts, `home/cli/antigravity.nix` automatically approves safe read and staging Git subcommands (e.g., `status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`) scoped via `git -C <dir>` across trusted workspaces (`~/nix-config` and `~/Projects/<repo>`). Mutating operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
+To streamline multi-repo workflows without interactive permission prompts, `home/cli/antigravity.nix` pre-approves safe read, staging, branch/working-tree (`status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`, `stash`), and hook-disabled `--ff-only` trunk pull subcommands both unscoped and via `git -C <dir>` across `~/nix-config` and the explicit `projectRepos` allowlist (`dev-notes`, `flake-templates`, `nix-docs`, `nixos-hardware`, `noctalia` under `~/Projects`). History-publishing and reset operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
 
 #### Pre-Approved Build Tools in Development Shells
 
-To avoid host toolchain pollution and ensure reproducible builds, native build tools are not installed globally on the host PATH. Instead, `command(nix develop)` is registered in `allowRules` so the CLI engine approves devshell launches, while the Antigravity `pipelineAllowHook` automatically unwraps and validates `nix develop -c <cmd>` and `nix develop --command bash -c "<cmd>"` invocations against approved development tools:
+To avoid host toolchain pollution and ensure reproducible native builds, C/C++/Meson build tools are omitted from the global host PATH (while `just`, `nodejs`, and `python3` remain globally installed via `modules/core/packages.nix`). `command(nix develop)` is included in `allowRules` so the CLI engine accepts hook-approved devshell launches, while `pipelineAllowHook` strips `"nix develop"` from its generic `allowedCommands` so every invocation passes through `extract_nix_develop_inner` (`nix develop -c <cmd>`, `--command bash|sh -c "<cmd>"`, or `--command <cmd>`):
 
 - **Approved Dev Tools**: `just`, `ninja`, `meson`, `node`, `clang-format`, `clang-tidy`, `pkg-config`, `run-clang-tidy`, and local build artifacts matching `./build*/*`.
-- **Host Protection**: Running build tools directly on the host (outside `nix develop`) prompts for interactive confirmation, except for explicitly pre-approved safe `just` recipes (`just --list`, `just check`, `just format`, plus `env -C` / `just -d ... -f ...` variants).
-- **Dangerous Commands Guarded**: Any destructive command (`sudo`, `rm`, shell redirections, or unvetted utilities) returns a hook denial or prompts for permission, even when wrapped within `nix develop`. Bare `nix develop` invocations without inner commands also prompt for confirmation.
-- **Desktop Shell Inspection**: User systemd queries (`systemctl --user status` and `systemctl --user is-active`) are pre-approved to facilitate inspecting user services like `noctalia`.
+- **Host Protection**: Running native build tools directly on the host (outside `nix develop`) prompts for interactive confirmation, except for explicitly pre-approved safe `just` recipes (`just --list`, `just check`, `just format`, plus `env -C` / `just -d ... -f ...` scoped to trusted directories) and sandboxed runners (`safe-npm`, `safe-npx`, `safe-python`).
+- **Dangerous Commands Guarded**: Any destructive command (`sudo`, `rm`, shell redirections, or unvetted utilities) returns a hook denial or prompts for permission, even when wrapped within `nix develop`. Bare `nix develop` invocations without inner commands also prompt for confirmation (`"ask"`).
+- **System & Desktop Inspection**: Read-only `systemctl` (`status`/`is-active`, system and `--user`), `journalctl`, `hyprctl`, and `noctalia` queries are pre-approved for diagnostics.
 
 ### 10. Automatic Per-Directory Devshells (`direnv` + `nix-direnv`)
 
@@ -145,18 +143,18 @@ Idle timeouts and power states are managed natively by Noctalia (`home/desktop/n
 
 To accommodate living-room HTPC and desktop workstation environments where aggressive power saving is disruptive, `home/desktop/noctalia.nix` adjusts idle behaviors based on host type (`is_desktop`):
 
-- **Laptops (`framework16`):** Enables backlight dim (150s), screen lock (300s), DPMS screen-off (330s), keyboard backlight off (330s), and `suspend-then-hibernate` (600s).
+- **Laptops (`framework16`, and default fallback for unlisted hosts):** Enables backlight dim (150s), screen lock (300s), DPMS screen-off (330s), keyboard backlight off (330s on `framework16`), and `suspend-then-hibernate` (600s on `framework16`).
 - **Desktops / HTPCs (`mini-pc-k8`):** Omits backlight dim and DPMS screen-off, and extends the screen lock timeout to 15 minutes (`900` seconds).
 
 ### Timeline & Behaviors
 
-| Laptop             | Desktop           | Target / Action                 | Behavior Name            | Description                                                                                        |
-| :----------------- | :---------------- | :------------------------------ | :----------------------- | :------------------------------------------------------------------------------------------------- |
-| **2.5 min** (150s) | _Omitted_         | Backlight Dim                   | `dim`                    | Reduces laptop backlight brightness to 5% (`brightnessctl -s set 5%`); omitted on desktops/HTPCs.  |
-| **5 min** (300s)   | **15 min** (900s) | Screen Lock                     | `lock`                   | Triggers Noctalia's built-in session lock.                                                         |
-| **5.5 min** (330s) | _Omitted_         | Screen Off                      | `screen-off`             | Powers down displays via Wayland DPMS on laptops; omitted on desktops/HTPCs to prevent TV standby. |
-| **5.5 min** (330s) | _N/A_             | Keyboard Light _(Framework 16)_ | `kb-backlight`           | Turns off keyboard backlight (`kb-light-manager off 32ac 0012`); restores on activity.             |
-| **10 min** (600s)  | _N/A_             | Suspend _(Framework 16)_        | `suspend-then-hibernate` | Executes `systemctl suspend-then-hibernate`.                                                       |
+| Laptop             | Desktop           | Target / Action                 | Behavior Name            | Description                                                                                                          |
+| :----------------- | :---------------- | :------------------------------ | :----------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| **2.5 min** (150s) | _Omitted_         | Backlight Dim                   | `dim`                    | Reduces laptop backlight brightness to 5% (`brightnessctl -s set 5%`, restoring via `brightnessctl -r` on activity). |
+| **5 min** (300s)   | **15 min** (900s) | Screen Lock                     | `lock`                   | Triggers Noctalia's built-in session lock.                                                                           |
+| **5.5 min** (330s) | _Omitted_         | Screen Off                      | `screen-off`             | Powers down displays via Wayland DPMS on laptops; omitted on desktops/HTPCs to prevent TV standby.                   |
+| **5.5 min** (330s) | _N/A_             | Keyboard Light _(Framework 16)_ | `kb-backlight`           | Turns off keyboard backlight (`kb-light-manager off 32ac 0012`); restores on activity.                               |
+| **10 min** (600s)  | _N/A_             | Suspend _(Framework 16)_        | `suspend-then-hibernate` | Executes `systemctl suspend-then-hibernate`.                                                                         |
 
 > [!NOTE]
 > Sleep and lid-close events are monitored directly via `systemd-logind` (`PrepareForSleep` delay inhibitors), ensuring the screen is locked before the system suspends regardless of idle status.
@@ -186,9 +184,9 @@ keybinds = {
 
 ## Noctalia Multi-Repo Sync Indicator
 
-A declarative local Noctalia Luau plugin (`local/git_sync`, authored in `home/desktop/noctalia-plugins/git_sync/` and installed to `~/.local/share/noctalia/plugins/git_sync/` via `xdg.dataFile`) monitors configured Git repositories for remote `main` updates:
+A declarative local Noctalia Luau plugin (`local/git_sync`, authored in `home/desktop/noctalia-plugins/git_sync/` and installed to `~/.local/share/noctalia/plugins/git_sync/` via `xdg.dataFile`) monitors configured Git repositories for remote branch updates:
 
 - **Configurable Settings**: Exposes `repos` (`string_map`, empty by default), `update_commands` (`string_map`, optional per-repo update commands), default `remote`/`branch` with optional per-repo `remotes`/`branches` (`string_map`) overrides, and `interval_seconds` under **Settings → Plugins → Git Sync** and `plugin_settings."local/git_sync"` in `home/desktop/noctalia.nix`.
-- **Polling**: Runs `git rev-parse <branch>` and `git ls-remote <remote> -h refs/heads/<branch>` asynchronously (`noctalia.runAsync`) for every configured repository on the configured interval (`3600s` default); when behind, runs `git fetch --no-tags <remote> <branch>` and reads incoming commit subjects (`<branch>..FETCH_HEAD`) without touching the working tree or local branches.
+- **Polling**: Runs `git rev-parse <branch>` and `git ls-remote <remote> -h refs/heads/<branch>` asynchronously (`noctalia.runAsync`) for every configured repository on the configured interval (`3600s` default); whenever local and remote hashes differ, runs hook-disabled `git fetch --no-tags <remote> <branch>` and reads up to 3 incoming commit subjects (`<branch>..FETCH_HEAD`) without touching the working tree or local branches.
 - **Bar Placement & Dropdown Panel**: Positioned between `clipboard` and `notifications` inside `group:utilities`. Stays hidden when all repositories are synced, displays a `refresh` glyph and out-of-sync count when behind, and opens a floating panel (`local/git_sync:panel`, `525 × 520` near click, matching Control Center) showing all tracked repositories, behind counts, incoming commit previews, per-repo **Update** buttons (running custom `update_commands` such as `uwsm app -- tui-wrap update-system` for `nix-config`, or branch-safe `git pull --ff-only` / `git fetch <remote> <branch>:<branch>` for other repos), and a header **Update All** button.
-- **IPC Refresh**: `rebuild` sends `noctalia msg plugin local/git_sync:git_sync all refresh` after a successful live switch so `nix-config` clears immediately.
+- **IPC Refresh**: `rebuild` (and `update-system` on up-to-date short-circuit) sends `noctalia msg plugin local/git_sync:git_sync all refresh` so `nix-config` clears immediately.

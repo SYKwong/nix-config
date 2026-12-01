@@ -9,15 +9,15 @@ This directory contains pure **Home Manager** user-space configurations. Everyth
 | Category        | Description                                                                                                                                       |
 | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **`core/`**     | Baseline user environment configuration (`xdg.userDirs`, default folder structures).                                                              |
-| **`cli/`**      | Terminal utilities and CLI tools (`atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`, `antigravity`). |
-| **`desktop/`**  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management).                                                                    |
+| **`cli/`**      | Terminal utilities and CLI tools (`antigravity`, `atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`). |
+| **`desktop/`**  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management, `git_sync` plugin).                                                 |
 | **`browsers/`** | Web browsers (Zen Browser, Helium).                                                                                                               |
 | **`editors/`**  | Text editors, primarily NixVim (declarative Neovim configuration) and Zed.                                                                        |
 | **`media/`**    | Media players and desktop streaming clients (`feishin`, `mpv`, `jellyfin-desktop`).                                                               |
-| **`shell/`**    | Fish shell configuration, interactive prompts, completions (`fish.nix`), and shell aliases (`alias.nix`).                                         |
+| **`shell/`**    | Fish shell functions/theme/history merge, Starship prompt (`fish.nix`), and shell aliases (`alias.nix`).                                          |
 | **`social/`**   | Messaging and social clients (`vesktop`).                                                                                                         |
-| **`theme/`**    | GTK theme settings and Stylix user-level overrides.                                                                                               |
-| **`misc/`**     | System glue: out-of-store dotfile symlinking (`dotfile.nix`), and custom/hidden `.desktop` entries.                                               |
+| **`theme/`**    | GTK dark-mode defaults and opt-in Stylix user targets (`gtk`, `kde`, `qt`).                                                                       |
+| **`misc/`**     | System glue: out-of-store dotfiles (`dotfile.nix`), custom/hidden `.desktop` entries, and KDE Sycoca invalidation (`desktop-cache.nix`).          |
 
 ---
 
@@ -25,7 +25,7 @@ This directory contains pure **Home Manager** user-space configurations. Everyth
 
 ### 1. User Scope Purity
 
-Files in this directory must only declare Home Manager options. Never declare system-level options like `environment.systemPackages` or `services.*` (unless they are under `services` in Home Manager). User changes take effect when rebuilt via `nrs` (NixOS-Rebuild Switch).
+Files in this directory operate strictly within user space (`home.packages`, `programs.*`, Home Manager's `services.*`, and `systemd.user.services`). System-wide drivers, kernel options, and root services belong in [`modules/`](../modules). Apply user changes via `nrs` (the `rebuild` wrapper).
 
 ### 2. Live Out-of-Store Dotfiles
 
@@ -58,7 +58,7 @@ Idle timeouts and power states are managed natively by Noctalia ([`home/desktop/
 
 ### 2. Modifying Shell Aliases & Functions
 
-- Interactive shell aliases (`home.shellAliases`, e.g. `nrs`) are declared in [`home/shell/alias.nix`](./shell/alias.nix).
+- Interactive shell aliases (`home.shellAliases`, e.g. `nrs`) are declared in [`home/shell/alias.nix`](./shell/alias.nix), with tool-specific aliases in [`home/cli/bat.nix`](./cli/bat.nix) (`cat`) and [`home/cli/eza.nix`](./cli/eza.nix) (`ls`, `ll`, `la`, `lt`, `tree`).
 - Fish functions live in [`home/shell/fish.nix`](./shell/fish.nix); Git aliases (e.g. `git lazy`) live in [`home/cli/git.nix`](./cli/git.nix).
 
 ### 3. Applying Changes
@@ -72,6 +72,6 @@ Idle timeouts and power states are managed natively by Noctalia ([`home/desktop/
 
 ## Documentation
 
-For full details on desktop entries, declarative application state merging, category-scoped playlists, and Atuin shell history sync, refer to the online guide:
+For full details on declarative state merging, Atuin sync, Zen Browser pins, Antigravity CLI permissions, direnv, and Noctalia (`idle`, keybinds, `git_sync`), refer to the online guide:
 
 📖 **[Home Manager User Configuration](https://nix.kyle-kwong.com/nix-config/home-manager/)**
