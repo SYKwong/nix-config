@@ -16,7 +16,7 @@ The baseline installation workflow uses the repository's custom NixOS installer 
 
 - **Zero-Config mDNS (`installer.local`)**: Automatically advertises on the local network via Avahi. SSH into the target machine immediately without looking up IP addresses or connecting a display.
 - **Pre-baked SSH Public Keys**: Authorizes workstation keys from [`secrets/keys.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/secrets/keys.nix) into `root` and `nixos` accounts for instant passwordless SSH login.
-- **Pre-embedded Repository**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, eliminating manual cloning.
+- **Pre-embedded Repository**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, eliminating manual cloning. _(Note: `hosts/installer/default.nix` sets `origin` to `https://gitlab.com/kylekwong/nix-config.git`, and `install-nixos` runs `git pull` before installing — active internet access is required, and fork adopters building their own ISO should update that remote URL.)_
 - **Bundled Provisioning Tooling**: Pre-installs `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, and cURL (Disko is fetched on demand via `nix run`).
 
 ### Step 1: Obtain and Flash the ISO
@@ -27,7 +27,7 @@ Choose one of two methods to get the installer image:
 - **Or Build Locally**:
   ```bash
   # Build hybrid UEFI/BIOS ISO on any workstation running Nix (~60s):
-  nix build .#nixosConfigurations.installer.config.system.build.isoImage
+  just build-iso # or: nix build .#nixosConfigurations.installer.config.system.build.isoImage
   ```
 
 Flash the ISO (`result/iso/*.iso` or the downloaded release asset) to a USB drive:
@@ -47,7 +47,7 @@ If installing on a host configured for LUKS (Full Disk Encryption) and Lanzaboot
 1. Boot into the machine's BIOS / UEFI firmware settings before installing.
 2. Put Secure Boot into **Setup Mode** by clearing existing platform keys:
    - Example on Framework 16: `Administer Secure Boot` → `Erase all Secure Boot Settings`.
-3. Save changes and boot the machine from the custom installer USB.
+3. Save changes and boot the machine from the custom installer USB. _(After installation completes, the first boot in Setup Mode automatically generates/enrolls Lanzaboote keys and reboots before you re-enable Secure Boot in BIOS.)_
 
 ### Step 3: Connect & Launch Installation
 
@@ -64,8 +64,8 @@ Once the target machine boots from the installer USB:
 
 2. **Run the Installer**:
    ```bash
-   # Run directly from anywhere in the live environment:
-   sudo install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
+   # Run directly from anywhere in the live environment (omit sudo if already root):
+   install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
    ```
 
 ---
@@ -77,29 +77,29 @@ If bootstrapping a machine using the official generic NixOS minimal installation
 1. Boot into the official NixOS Live USB.
 2. Connect to the network:
    - **Ethernet**: Automatic via DHCP.
-   - **Wi-Fi**: Connect using NetworkManager (`nmcli dev wifi connect <SSID> password <PASSWORD>`) or `wpa_supplicant`.
-3. Clone the repository:
+   - **Wi-Fi**: Connect using `wpa_supplicant` (`sudo systemctl start wpa_supplicant` + `wpa_cli`) on the minimal ISO, or `nmcli dev wifi connect <SSID> password <PASSWORD>` on the graphical ISO.
+3. Clone the repository (`git` is not pre-installed on the minimal ISO):
    ```bash
-   git clone https://gitlab.com/kylekwong/nix-config.git ~/nix-config
+   nix-shell -p git --run "git clone https://gitlab.com/<your-username>/nix-config.git ~/nix-config"
    cd ~/nix-config
    ```
-4. Run the installer:
+4. Run the installer (enable flakes explicitly on generic live media):
    ```bash
-   sudo nix run .#install-nixos -- "<host_name>" "<user_password>" ["<luks_password>"]
+   sudo nix --extra-experimental-features 'nix-command flakes' run .#install-nixos -- "<host_name>" "<user_password>" ["<luks_password>"]
    ```
 
 ---
 
 ## 3. Automated Installer Mechanics (`install-nixos`)
 
-The declarative [`install-nixos`](https://gitlab.com/kylekwong/nix-config/-/blob/main/hosts/installer/install-nixos.nix) package (pre-installed on the custom ISO and available via `nix run .#install-nixos`) handles disk wiping, Disko partitioning, filesystem formatting, generating baseline hardware configuration, and initiating the initial NixOS system closure build.
+The declarative [`install-nixos`](https://gitlab.com/kylekwong/nix-config/-/blob/main/hosts/installer/install-nixos.nix) package (pre-installed on the custom ISO and available via `nix run .#install-nixos`) locates the repository (`NIX_CONFIG_DIR`, current Git root, or `/root/nix-config`), pulls the latest branch commits, wipes and formats drives via Disko, generates `hardware-configuration.nix` (preserving an existing one if `not-detected.nix` is present), cleans stale `"Linux Boot Manager"` EFI entries, temporarily masks private wallpaper inputs during bootstrap, installs NixOS, and copies the repository to `/mnt/home/<user>/nix-config`.
 
 ```bash
-# On custom installer ISO:
+# On custom installer ISO (omit sudo if already root):
 sudo install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
 
 # On standard live media:
-sudo nix run .#install-nixos -- "<host_name>" "<user_password>" ["<luks_password>"]
+sudo nix --extra-experimental-features 'nix-command flakes' run .#install-nixos -- "<host_name>" "<user_password>" ["<luks_password>"]
 ```
 
 > [!NOTE]
@@ -199,6 +199,14 @@ Create `./hosts/<host_name>/default.nix`:
     # ./config.nix # (Optional: host-specific module options / secrets)
   ];
 }
+```
+
+### Step 6: Stage New Files for Nix Flakes
+
+Nix flakes ignore untracked files in Git repositories, so stage the new host directory before running `just check` or pushing for installation:
+
+```bash
+git add hosts/<host_name>
 ```
 
 ---

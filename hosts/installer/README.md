@@ -8,7 +8,7 @@ This directory defines a lightweight, reproducible NixOS installer ISO image pre
 
 - **mDNS Hostname Resolution**: Advertises itself as `installer.local` via Avahi. No need to scan for IP addresses on your router or type `ip a` on the target machine.
 - **Pre-baked SSH Keys**: Workstation public keys from [`secrets/keys.nix`](../../secrets/keys.nix) are embedded directly into `root` and `nixos` user accounts, enabling instant passwordless SSH.
-- **Pre-embedded Repository & Installer**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, and `install-nixos` is pre-baked into `$PATH`.
+- **Pre-embedded Repository & Installer**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, and `install-nixos` is pre-baked into `$PATH`. _(Active internet access is required for `install-nixos`'s `git pull`; fork adopters should update `origin` in `default.nix` or `~/nix-config`.)_
 - **Embedded Tooling**: Pre-bundles `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, and cURL (Disko is fetched on demand via `nix run`).
 - **Generic & Hardware-Agnostic**: Minimal CLI environment without desktop overhead or hardware-specific display quirks.
 
@@ -21,7 +21,7 @@ This directory defines a lightweight, reproducible NixOS installer ISO image pre
 - **Download Pre-built (GitHub Release)**: Download the latest generated ISO directly from the latest **[GitHub Release](https://github.com/SYKwong/nix-config/releases/latest)**.
 - **Or Build Locally**:
   ```bash
-  nix build .#nixosConfigurations.installer.config.system.build.isoImage
+  just build-iso # or: nix build .#nixosConfigurations.installer.config.system.build.isoImage
   ```
   The generated hybrid UEFI/BIOS ISO will be located at `result/iso/nixos-minimal-*.iso`.
 
@@ -43,8 +43,8 @@ Boot the target machine from the USB drive. Once booted, SSH into it from your w
 # Connect passwordless over LAN
 ssh -o StrictHostKeyChecking=accept-new root@installer.local
 
-# Run the installer directly (from anywhere in the shell)
-sudo install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
+# Run the installer directly from anywhere in the shell (use sudo if logged in as nixos)
+install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
 ```
 
 ---
@@ -53,7 +53,7 @@ sudo install-nixos "<host_name>" "<user_password>" ["<luks_password>"]
 
 - [`default.nix`](./default.nix): NixOS system module for the installer ISO image (`nixosConfigurations.installer`). Injects `install-nixos` into `environment.systemPackages` so it is pre-installed in `$PATH` on boot.
 - [`install-nixos.nix`](./install-nixos.nix): Core `pkgs.writeShellApplication` derivation encapsulating partitioning, hardware probing, and system bootstrapping.
-- [`outputs.nix`](./outputs.nix): Flake `packages` and `apps` exports (`.#install-nixos`, `.#default`), enabling direct execution on generic live media via `nix run .#install-nixos` without compiling the ISO.
+- [`outputs.nix`](./outputs.nix): Flake `packages` and `apps` exports (`.#install-nixos`, `.#default`), enabling direct execution on generic live media via `sudo nix --extra-experimental-features 'nix-command flakes' run .#install-nixos -- ...` without compiling the ISO.
 
 ---
 

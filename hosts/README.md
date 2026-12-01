@@ -1,6 +1,6 @@
 # Host Configurations (`hosts/`)
 
-This directory contains host-specific configurations for individual physical machines. Each subdirectory corresponds to a `hostname` declared in [`outputs.nix`](../outputs.nix).
+This directory contains host-specific configurations for individual machines. Physical hosts are declared in the `hosts` attribute set in [`outputs.nix`](../outputs.nix), while [`installer`](./installer/) is defined separately under `nixosConfigurations.installer`.
 
 > [!NOTE]
 > **Adopting This Configuration**: External users should consult the [Adoption & Forking Guide](https://nix.kyle-kwong.com/nix-config/adoption/) and use [`adopt.sh`](../adopt.sh) (`./adopt.sh <hostname> <username>`) to automatically purge personal configurations and scaffold a new host profile in this directory. There is no reason to keep `framework16` or `mini-pc-k8` unless using them as reference templates.
@@ -9,11 +9,11 @@ This directory contains host-specific configurations for individual physical mac
 
 ## Active Hosts
 
-| Host              | Description                | Architecture / Hardware                                                                        | Files                                                                                                                                                                                                  |
-| :---------------- | :------------------------- | :--------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`framework16`** | Primary workstation laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM), LUKS TPM2 encryption, Lanzaboote Secure Boot | [`default.nix`](./framework16/default.nix), [`disko.nix`](./framework16/disko.nix), [`hardware-configuration.nix`](./framework16/hardware-configuration.nix), [`config.nix`](./framework16/config.nix) |
-| **`mini-pc-k8`**  | HTPC / Living room desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM), Btrfs, unencrypted                         | [`default.nix`](./mini-pc-k8/default.nix), [`disko.nix`](./mini-pc-k8/disko.nix), [`hardware-configuration.nix`](./mini-pc-k8/hardware-configuration.nix), [`config.nix`](./mini-pc-k8/config.nix)     |
-| **`installer`**   | Custom Live ISO            | Generic x86_64 installer (`installer.local`), mDNS, pre-baked SSH keys, `install-nixos`        | [`default.nix`](./installer/default.nix), [`install-nixos.nix`](./installer/install-nixos.nix), [`outputs.nix`](./installer/outputs.nix), [`README.md`](./installer/README.md)                         |
+| Host              | Description                | Architecture / Hardware                                                                                                | Files                                                                                                                                                                                                  |
+| :---------------- | :------------------------- | :--------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`framework16`** | Primary workstation laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM), LUKS TPM2 encryption, Lanzaboote Secure Boot, 100GB hibernation swap | [`default.nix`](./framework16/default.nix), [`disko.nix`](./framework16/disko.nix), [`hardware-configuration.nix`](./framework16/hardware-configuration.nix), [`config.nix`](./framework16/config.nix) |
+| **`mini-pc-k8`**  | HTPC / Living room desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM), unencrypted Btrfs, custom ALSA profile, `flake-update-verifier`    | [`default.nix`](./mini-pc-k8/default.nix), [`disko.nix`](./mini-pc-k8/disko.nix), [`hardware-configuration.nix`](./mini-pc-k8/hardware-configuration.nix), [`config.nix`](./mini-pc-k8/config.nix)     |
+| **`installer`**   | Custom Live ISO            | Generic x86_64 installer (`installer.local`), mDNS, pre-baked SSH keys, `install-nixos`                                | [`default.nix`](./installer/default.nix), [`install-nixos.nix`](./installer/install-nixos.nix), [`outputs.nix`](./installer/outputs.nix), [`README.md`](./installer/README.md)                         |
 
 ---
 
@@ -56,7 +56,7 @@ hosts/<hostname>/
 
 ## Connection to `outputs.nix`
 
-Every host is declared in the `hosts` set in [`outputs.nix`](../outputs.nix):
+Every physical host is declared in the `hosts` set in [`outputs.nix`](../outputs.nix) (while `installer` is declared separately under `nixosConfigurations.installer`):
 
 ```nix
 <hostname> = {
@@ -77,7 +77,7 @@ Every host is declared in the `hosts` set in [`outputs.nix`](../outputs.nix):
 
 ## Conventions & Rules
 
-- **No hardcoded paths or IDs**: Use dynamic `username` and the standard `users` group. Avoid hardcoded `/home/<username>` paths; reference `specialArgs.username` or config variables.
+- **No hardcoded paths or IDs**: Use dynamic `username` and the standard `users` group. Avoid hardcoded `/home/<username>` paths; destructure `{ username, ... }:` from `specialArgs` or reference config variables.
 - **Keep it host-specific**: Generic or reusable capabilities belong in [`modules/`](../modules) or [`home/`](../home).
 - **Per-host user configuration**: All baseline user configurations are imported directly from [`home/`](../home); host-specific user additions belong in `hosts/<hostname>/home/` (automatically imported if present).
 
