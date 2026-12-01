@@ -3,33 +3,40 @@ title: NixOS System Modules
 description: Modular NixOS system-level configurations, daemon management, hardware quirks, and security policies.
 ---
 
-This directory contains modular, reusable **NixOS system-level** configurations. Unlike `home/`, configurations here operate in the root NixOS system scope (`config`, `pkgs`, `lib`) and manage hardware devices, systemd system services, PAM, udev rules, network interfaces, and security policies.
+The `modules/` directory contains modular, reusable **NixOS system-level** configurations. Unlike `home/`, configurations here operate in the root NixOS system scope (`config`, `pkgs`, `lib`) and manage hardware devices, systemd system (and occasional `systemd.user`) services, PAM, udev rules, network interfaces, and security policies.
 
 ---
 
 ## Module Taxonomy
 
-| Category                | Path                        | Description                                                                                                                                         |
-| :---------------------- | :-------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`core/`**             | `modules/core/`             | Baseline system configuration applied across all hosts (bootloader, networking, security policies, user accounts, system fonts, and core packages). |
-| **`profiles/`**         | `modules/profiles/`         | Form-factor system profiles (`desktop`, `laptop`) bundling device-type characteristics, power management, and filesystem mounts.                    |
-| **`hyprland/`**         | `modules/hyprland/`         | Hyprland Wayland compositor, UWSM session integration, and Ly display manager greeter.                                                              |
-| **`hardware/`**         | `modules/hardware/`         | Vendor-specific hardware integrations and firmware utilities (e.g. `framework.nix`).                                                                |
-| **`wireless/`**         | `modules/wireless/`         | Wireless networking (Wi-Fi), network management, and Bluetooth stack.                                                                               |
-| **`vpn/`**              | `modules/vpn/`              | Virtual Private Network (VPN) client services, WireGuard tunnels, and encrypted routing.                                                            |
-| **`gaming/`**           | `modules/gaming/`           | Steam, Gamescope, and graphics/system performance optimizations (see [Gaming & Gamescope](/nix-config/gaming/)).                                    |
-| **`sunshine/`**         | `modules/sunshine/`         | Low-latency Sunshine desktop and game streaming server with zero-touch tablet display automation (see [Sunshine Streaming](/nix-config/sunshine/)). |
-| **`secrets/`**          | `modules/secrets/`          | System secret management, decryption, and credential provisioning via agenix.                                                                       |
-| **`input-method/`**     | `modules/input-method/`     | Input method engines (Fcitx5), internationalization, and character input mappings.                                                                  |
-| **`shell-scripts/`**    | `modules/shell-scripts/`    | Custom CLI utilities packaged via `writeShellApplication` (see [Custom Shell Scripts](/nix-config/shell-scripts/)).                                 |
-| **`systemd-services/`** | `modules/systemd-services/` | Standalone background services and scheduled timers not tied to specific domain modules (e.g. overnight flake update verification).                 |
-| **`home-manager/`**     | `modules/home-manager/`     | System-level Home Manager integration module binding user configurations and automatic per-host home extensions.                                    |
-| **`lanzaboote/`**       | `modules/lanzaboote/`       | UEFI Secure Boot integration and cryptographic bootloader signing.                                                                                  |
-| **`power-management/`** | `modules/power-management/` | Power management daemons and system power profile switching.                                                                                        |
-| **`config/`**           | `modules/config/`           | Shared, host-reusable system configurations intended to be imported on demand.                                                                      |
+| Category                | Path                        | Description                                                                                                                                                                                                                                     |
+| :---------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`core/`**             | `modules/core/`             | Baseline system configuration applied across all hosts (bootloader, `linuxPackages_latest`, Stylix Catppuccin Mocha, networking/firewall/Avahi, SSH, security, zram, `systemd-oomd`, keyring, Plymouth splash, udisks2, Fish, fonts, packages). |
+| **`profiles/`**         | `modules/profiles/`         | Form-factor system profiles (`desktop`, `laptop`) bundling device-type characteristics, sleep hooks, wireless defaults, and NAS filesystem mounts.                                                                                              |
+| **`hyprland/`**         | `modules/hyprland/`         | Hyprland Wayland compositor, UWSM session integration, `hyprsunset`, custom `scrolloverview` plugin, PAM fingerprint disable, and Ly greeter with filtered Wayland sessions.                                                                    |
+| **`hardware/`**         | `modules/hardware/`         | Vendor-specific hardware integrations and firmware utilities (imported directly by file path, e.g. `framework.nix`).                                                                                                                            |
+| **`wireless/`**         | `modules/wireless/`         | `iwd` Wi-Fi backend and Bluetooth/PipeWire audio priority & auto-switch, controlled via `custom.wireless.{wifi.enable, bluetooth.enable, bluetooth.powerOnBoot}` (core NetworkManager/firewall/Avahi live in `core/networking.nix`).            |
+| **`vpn/`**              | `modules/vpn/`              | VPN integrations: NordVPN (`services.nordvpn`, `nordvpn` group, loose reverse-path filtering, trusted interfaces) and on-demand WireGuard (`custom.vpn.wireguard.{enable, configFile}`, `wg-home` via `home-vpn-on`/`off`/`status`).            |
+| **`gaming/`**           | `modules/gaming/`           | Steam, Gamescope, and graphics/system performance optimizations (see [Gaming & Gamescope](/nix-config/gaming/)).                                                                                                                                |
+| **`sunshine/`**         | `modules/sunshine/`         | Low-latency Sunshine desktop and game streaming server with zero-touch tablet display automation (see [Sunshine Streaming](/nix-config/sunshine/)).                                                                                             |
+| **`secrets/`**          | `modules/secrets/`          | Fleet-wide secret decryption and credential provisioning via agenix (see [Secret Management](/nix-config/secrets/)).                                                                                                                            |
+| **`input-method/`**     | `modules/input-method/`     | Input method engines (Fcitx5), internationalization, and character input mappings.                                                                                                                                                              |
+| **`shell-scripts/`**    | `modules/shell-scripts/`    | Custom CLI utilities packaged via `writeShellApplication` (see [Custom Shell Scripts](/nix-config/shell-scripts/)).                                                                                                                             |
+| **`systemd-services/`** | `modules/systemd-services/` | Standalone background services and scheduled timers not tied to specific domain modules (e.g. overnight flake update verification; see [Split CI Architecture](/nix-config/split-ci/)).                                                         |
+| **`home-manager/`**     | `modules/home-manager/`     | System-level Home Manager integration module binding user configurations and automatic per-host home extensions.                                                                                                                                |
+| **`lanzaboote/`**       | `modules/lanzaboote/`       | UEFI Secure Boot integration and cryptographic bootloader signing.                                                                                                                                                                              |
+| **`power-management/`** | `modules/power-management/` | Power management daemons and profile switching (imported directly by file path, e.g. `ppd.nix`).                                                                                                                                                |
+| **`config/`**           | `modules/config/`           | Pure Nix helper functions (not standalone NixOS modules) invoked directly by other modules (e.g. `networkshare-config.nix`).                                                                                                                    |
 
 > [!IMPORTANT]
-> **`modules/config/` Usage**: This directory contains optional shared configs. Do **not** import `modules/config/` wholesale; import individual files into a host's `extraModules` as needed.
+> **`modules/config/` Usage**: Files under `modules/config/` are pure Nix helper functions (e.g. `import ../../config/networkshare-config.nix { inherit config username; }`), **not** NixOS modules. Do **not** add them to a host's `extraModules` or `imports` list.
+
+---
+
+## Wiring Modules into Hosts (`outputs.nix`)
+
+- **Fleet-Wide (`commonModules`)**: `core/`, `gaming/`, `home-manager/`, `hyprland/`, `input-method/`, `secrets/`, `shell-scripts/`, `sunshine/`, `systemd-services/`, `vpn/`, and `wireless/` are imported automatically across all physical hosts.
+- **Per-Host (`extraModules`)**: Directory modules (`profiles/laptop`, `profiles/desktop`, `lanzaboote/`) and single-file modules without a `default.nix` (`hardware/framework.nix`, `power-management/ppd.nix`) are added selectively per host in `outputs.nix`.
 
 ---
 
@@ -40,7 +47,7 @@ This directory contains modular, reusable **NixOS system-level** configurations.
    - Place a tool in `home/` if it is a user application, shell alias, terminal emulator, or editor.
 
 2. **Reusability & Host Independence:**
-   - Modules in this directory must remain host-agnostic. Avoid hardcoding device bus IDs or hostnames.
+   - Modules in `modules/` must remain host-agnostic. Avoid hardcoding device bus IDs or hostnames.
    - Host-specific overrides or hardware bindings belong in `hosts/<hostname>/`.
 
 3. **Packaging Scripts Standard:**

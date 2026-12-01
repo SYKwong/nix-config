@@ -1,14 +1,20 @@
 # Shared System Configuration Helpers (`modules/config/`)
 
-This directory contains reusable NixOS configuration helpers shared across multiple hosts and profiles. Do not import this directory as a whole—import each file explicitly as needed.
+This directory contains pure Nix helper functions shared across multiple NixOS modules and profiles. These files are **not** standalone NixOS modules — invoke them directly via Nix `import` (do not add them to `imports` or `extraModules`):
+
+```nix
+let
+  networkshareConfig = import ../../config/networkshare-config.nix { inherit config username; };
+in
+```
 
 ---
 
 ## File Map
 
-| File                                                   | Purpose                                                                                                                 |
-| :----------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
-| [`networkshare-config.nix`](./networkshare-config.nix) | Shared NAS/CIFS mount helper (`mkCifsFileSystem`) consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
+| File                                                   | Exports & Purpose                                                                                                                                          |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ mountPath, nasAddress, shareName, mkCifsFileSystem }` for NAS/CIFS mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
 
 ---
 

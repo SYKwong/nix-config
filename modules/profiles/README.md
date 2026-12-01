@@ -6,10 +6,12 @@ This directory contains form-factor system profiles (`desktop`, `laptop`). Profi
 
 ## Profile Taxonomy
 
-| Profile                     | Target Form Factor                           | Characteristics & Included Modules                                                                 |
-| :-------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| **[`desktop/`](./desktop)** | Fixed workstations & HTPCs (`mini-pc-k8`)    | Disables Wi-Fi, powers on Bluetooth at boot, static CIFS NAS automounts (`fileSystems.<mount>`).   |
-| **[`laptop/`](./laptop)**   | Portable clamshell notebooks (`framework16`) | Lid switch handling, dynamic NAS reachability daemon (`check-nas-cifs`), `suspend-then-hibernate`. |
+| Profile                     | Target Form Factor                           | Characteristics & Included Modules                                                                                                                                    |
+| :-------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[`desktop/`](./desktop)** | Fixed workstations & HTPCs (`mini-pc-k8`)    | Disables Wi-Fi, powers on Bluetooth at boot, static CIFS NAS automounts (`fileSystems.<mount>`).                                                                      |
+| **[`laptop/`](./laptop)**   | Portable clamshell notebooks (`framework16`) | Lid/power-key `suspend-then-hibernate` (`30min` delay, docked lid ignored), on-demand CIFS reachability oneshot/timer + NetworkManager dispatcher (`check-nas-cifs`). |
+
+_(Note: [`adopt.sh`](../../adopt.sh) automatically removes `networkshare.nix` from both profiles when adopting this repository.)_
 
 ---
 
@@ -23,8 +25,8 @@ modules/profiles/
 │   └── wireless-config.nix     # Disables Wi-Fi and powers on Bluetooth at boot
 ├── laptop/
 │   ├── default.nix             # Laptop profile entrypoint
-│   ├── networkshare.nix        # Dynamic CIFS reachability daemon (check-nas-cifs)
-│   └── sleep.nix               # Clamshell lid and sleep-then-hibernate behavior
+│   ├── networkshare.nix        # On-demand CIFS mount (noauto) via check-nas-cifs oneshot/30s timer + NM dispatcher
+│   └── sleep.nix               # Logind lid/power-key suspend-then-hibernate (HoldoffTimeoutSec=5, HibernateDelaySec=30min, docked lid ignored)
 └── README.md                   # Architecture taxonomy and guidelines
 ```
 
@@ -32,6 +34,7 @@ modules/profiles/
 
 ## Documentation
 
-For fleet architecture and host profile composition, refer to the online guide:
+For fleet host composition and modular NixOS conventions, refer to the online guides:
 
-📖 **[System Profiles Documentation](https://nix.kyle-kwong.com/nix-config/hosts/)**
+📖 **[Host Configurations Documentation](https://nix.kyle-kwong.com/nix-config/hosts/)**  
+📖 **[NixOS System Modules Documentation](https://nix.kyle-kwong.com/nix-config/modules/)**
