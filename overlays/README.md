@@ -6,21 +6,21 @@ This directory contains Nixpkgs overlays used to patch, modify, or extend packag
 
 ## How It Works
 
-1. [`outputs.nix`](../outputs.nix) imports `./overlays` as a top-level NixOS module for every host.
+1. [`outputs.nix`](../outputs.nix) imports `./overlays` as a top-level NixOS module for every physical host (and propagates overlays to Home Manager via `home-manager.useGlobalPkgs = true`).
 2. Individual overlays are declared as separate `.nix` files in this directory and imported in [`overlays/default.nix`](./default.nix).
 
 ---
 
 ## Adding a New Overlay
 
-Create an overlay file (e.g. `overlays/my-package.nix`):
+Create an overlay file (e.g. `overlays/my-package.nix`; prefix unused arguments with `_` for `deadnix`):
 
 ```nix
 {
   nixpkgs.overlays = [
-    (final: prev: {
+    (_final: prev: {
       # Override or add custom package definitions:
-      my-package = prev.my-package.overrideAttrs (oldAttrs: {
+      my-package = prev.my-package.overrideAttrs (_oldAttrs: {
         # Custom patches or flags
       });
     })
@@ -28,7 +28,7 @@ Create an overlay file (e.g. `overlays/my-package.nix`):
 }
 ```
 
-Then add `./my-package.nix` to `imports` in [`overlays/default.nix`](./default.nix) (currently empty; no active overrides).
+Then add `./my-package.nix` to `imports` in [`overlays/default.nix`](./default.nix) (currently empty; no active overrides) and `git add` the new file.
 
 ---
 
@@ -39,7 +39,7 @@ Then add `./my-package.nix` to `imports` in [`overlays/default.nix`](./default.n
 ```nix
 {
   nixpkgs.overlays = [
-    (final: prev: {
+    (_final: prev: {
       package-name = prev.package-name.overrideAttrs (oldAttrs: {
         patches = (oldAttrs.patches or [ ]) ++ [ ./fix.patch ];
       });
@@ -56,7 +56,7 @@ Mount stable channels onto `pkgs.stable` so any module can consume them cleanly:
 { inputs, ... }:
 {
   nixpkgs.overlays = [
-    (final: prev: {
+    (_final: prev: {
       stable = import inputs.nixpkgs-stable {
         inherit (prev.stdenv.hostPlatform) system;
         config.allowUnfree = prev.config.allowUnfree;
@@ -70,6 +70,6 @@ Mount stable channels onto `pkgs.stable` so any module can consume them cleanly:
 
 ## Documentation
 
-For overlay authoring patterns, upstream patching examples, and pinned channel recipes, refer to the online guide:
+For the full pinned-channel walkthrough (flake input setup, consumption examples, and `specialArgs` caveats), refer to the online guide:
 
 📖 **[Nixpkgs Overlays Documentation](https://nix.kyle-kwong.com/nix-config/overlays/)**
