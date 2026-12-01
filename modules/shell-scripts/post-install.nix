@@ -146,11 +146,13 @@ pkgs.writeShellApplication {
       local target_file="''${HOME}/.local/state/dolphinstaterc"
       local template_file="$REPO_DIR/config/kde/dolphin/dolphinstaterc"
 
-      if [ -f "$template_file" ]; then
-        mkdir -p "''${HOME}/.local/state"
-        rm -f "$target_file"
-        cp "$template_file" "$target_file"
+      if [ ! -f "$template_file" ] || [ -f "$target_file" ]; then
+        return 0
       fi
+
+      mkdir -p "''${HOME}/.local/state"
+      rm -f "$target_file"
+      cp "$template_file" "$target_file"
     }
 
     ensure_host_ssh_key() {
@@ -366,7 +368,6 @@ pkgs.writeShellApplication {
     determine_host_identifier
     ensure_user_ssh_key
     ensure_git_ssh_remote
-    seed_dolphin_state
 
     if [ "$AUTH_ONLY" = true ]; then
       authenticate_services
@@ -377,6 +378,7 @@ pkgs.writeShellApplication {
       exit 0
     fi
 
+    seed_dolphin_state
     enroll_tpm2_luks
     ensure_host_ssh_key
     update_keys_nix
