@@ -18,10 +18,10 @@ modules/gaming/
 
 Configuration is declared in [`default.nix`](./default.nix) and imported across all hosts via [`outputs.nix`](../../outputs.nix) (`custom.gaming.enable = true` by default). To disable the gaming stack on a specific host, set `custom.gaming.enable = false;` in that host's `config.nix`.
 
-1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled.
+1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled (patched with `icons/protontricks.svg` and `StartupWMClass=yad`).
 2. **Proton-GE (`extraCompatPackages`)**: Pre-bundles `proton-ge-bin` directly into Steam's compatibility dropdown without requiring manual GUI downloads.
-3. **Gamescope**: System-wide micro-compositor enabled with Wayland WSI support (`programs.gamescope.enableWsi = true`).
-4. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization during active gameplay.
+3. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
+4. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization (activate per game via `gamemoderun %command%`).
 5. **Controller Udev Rules**: Provisions `game-devices-udev-rules` for non-root access to DualSense, Xbox, Switch, and handheld controllers.
 6. **Management GUI**: Bundles `protonup-qt` for installing and managing custom Proton and Wine versions.
 
@@ -41,27 +41,27 @@ Games run directly under Hyprland by default to leverage direct scanout for lowe
 
 To run a game inside Gamescope, open the game's **Properties → General → Launch Options** in Steam:
 
-| Use Case                    | Launch Option Command                                                              |
-| :-------------------------- | :--------------------------------------------------------------------------------- |
-| **Standard Fullscreen**     | `gamescope -W 1920 -H 1080 -f -r 144 -- %command%`                                 |
-| **AMD FSR Upscaling**       | `gamescope -w 1280 -h 720 -W 1920 -H 1080 -F fsr -f -- %command%`                  |
-| **Integer Scaling (Retro)** | `gamescope -w 640 -h 480 -W 1920 -H 1080 -S integer -f -- %command%`               |
-| **60 FPS Frame Limiting**   | `gamescope -W 1920 -H 1080 -r 60 --limiter-spatial -f -- %command%`                |
-| **HDR Output**              | `gamescope --hdr-enabled --hdr-debug-force-output -W 2560 -H 1440 -f -- %command%` |
+| Use Case                    | Launch Option Command                                                                         |
+| :-------------------------- | :-------------------------------------------------------------------------------------------- |
+| **Standard Fullscreen**     | `gamescope -W 1920 -H 1080 -f -r 144 -- %command%`                                            |
+| **AMD FSR Upscaling**       | `gamescope -w 1280 -h 720 -W 1920 -H 1080 -F fsr -f -- %command%`                             |
+| **Integer Scaling (Retro)** | `gamescope -w 640 -h 480 -W 1920 -H 1080 -S integer -f -- %command%`                          |
+| **60 FPS Frame Limiting**   | `gamescope -W 1920 -H 1080 -r 60 -o 30 -f -- %command%`                                       |
+| **HDR Output**              | `DXVK_HDR=1 gamescope --hdr-enabled --hdr-debug-force-output -W 2560 -H 1440 -f -- %command%` |
 
 ### Key CLI Flags Reference:
 
 - `-w`, `-h`: Internal render resolution (what the game sees).
 - `-W`, `-H`: Output display resolution (target window/monitor size).
-- `-r`: Display refresh rate in Hz (e.g. `60`, `120`, `144`).
-- `-F`: Upscaling filter (`fsr`, `linear`, `nearest`).
-- `-S`: Scaling mode (`integer`, `fit`, `fill`, `stretch`).
+- `-r` / `-o`: Active / unfocused refresh rate & FPS cap in Hz (e.g. `60`, `120`, `144`).
+- `-F`: Upscaling filter (`fsr`, `nis`, `linear`, `nearest`, `pixel`).
+- `-S`: Scaling mode (`auto`, `integer`, `fit`, `fill`, `stretch`).
 - `-f` / `-b`: Fullscreen / Borderless windowed.
 
 ---
 
 ## Documentation
 
-For Gamescope per-game rationale, Steam launch option recipes, CLI flag references, and the Wayland vs. Gamescope comparison matrix, refer to the online guide:
+For the full Gamescope CLI reference and Native Wayland vs. Gamescope comparison matrix, refer to the online guide:
 
 📖 **[Gaming & Gamescope Documentation](https://nix.kyle-kwong.com/nix-config/gaming/)**

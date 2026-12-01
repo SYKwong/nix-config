@@ -11,10 +11,10 @@ This guide covers the fleet-wide gaming architecture, Proton compatibility tool 
 
 NixOS gaming configurations are declared in [`modules/gaming/default.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/default.nix) and imported across all hosts (`custom.gaming.enable = true` by default). To opt a host out of the gaming stack, add `custom.gaming.enable = false;` to its `config.nix`:
 
-1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled.
+1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled (patched to bundle `icons/protontricks.svg` with `StartupWMClass=yad`).
 2. **Proton-GE (`extraCompatPackages`)**: Pre-bundles `proton-ge-bin` directly into Steam's compatibility dropdown without requiring manual GUI downloads.
-3. **Gamescope**: System-wide micro-compositor enabled with Wayland WSI (`programs.gamescope.enableWsi = true`).
-4. **GameMode**: Feral Interactive GameMode daemon configured to optimize system performance on demand during active gameplay.
+3. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
+4. **GameMode**: Feral Interactive GameMode daemon configured to optimize system performance on demand (invoke per game via `gamemoderun %command%` in Steam launch options).
 5. **Game Devices Udev Rules**: Controller and joystick udev rules (`game-devices-udev-rules`) providing non-root access to DualSense, Xbox, Switch, and handheld controllers.
 6. **Management GUI (`protonup-qt`)**: Bundled in `environment.systemPackages` for installing and managing custom Proton and Wine compatibility tools.
 
@@ -61,7 +61,7 @@ Renders the game internally at 720p and upscales to 1080p using AMD FidelityFX S
 gamescope -w 1280 -h 720 -W 1920 -H 1080 -F fsr -f -- %command%
 ```
 
-_(Adjust sharpness in-game or via `--fsr-sharpness <0-20>`, default is 2)._
+_(Adjust sharpness via `--fsr-sharpness <0-20>`, where `0` is sharpest and `20` is softest; default is `2`)._
 
 ### 3. Pixel-Perfect Integer Scaling (Retro & Pixel Art)
 
@@ -71,38 +71,39 @@ Forces integer scaling without blur or bilinear filtering for low-resolution or 
 gamescope -w 640 -h 480 -W 1920 -H 1080 -S integer -f -- %command%
 ```
 
-### 4. Frame Rate Limiting & Latency Tuning
+### 4. Frame Rate Limiting
 
-Caps rendering rate at 60 FPS with low-latency presentation:
+Caps active rendering at 60 FPS (and optionally throttles to 30 FPS when unfocused via `-o`):
 
 ```bash
-gamescope -W 1920 -H 1080 -r 60 --limiter-spatial -f -- %command%
+gamescope -W 1920 -H 1080 -r 60 -o 30 -f -- %command%
 ```
 
 ### 5. High Dynamic Range (HDR)
 
-Enables HDR mastering and wide color gamut output on supported OLED/HDR monitors:
+Enables HDR mastering and wide color gamut output on supported OLED/HDR monitors (`DXVK_HDR=1` enables HDR in Proton/DXVK titles):
 
 ```bash
-gamescope --hdr-enabled --hdr-debug-force-output -W 2560 -H 1440 -f -- %command%
+DXVK_HDR=1 gamescope --hdr-enabled --hdr-debug-force-output -W 2560 -H 1440 -f -- %command%
 ```
 
 ---
 
 ## Gamescope Command-Line Reference
 
-| Flag                      | Argument                            | Description                                             |
-| :------------------------ | :---------------------------------- | :------------------------------------------------------ |
-| **`-w`, `-h`**            | `<width>`, `<height>`               | Internal game render resolution (what the game sees).   |
-| **`-W`, `-H`**            | `<width>`, `<height>`               | Output window/display resolution (target display size). |
-| **`-r`**                  | `<hz>`                              | Target display refresh rate (e.g. `60`, `120`, `144`).  |
-| **`-f`**                  | _None_                              | Fullscreen mode.                                        |
-| **`-b`**                  | _None_                              | Borderless windowed mode.                               |
-| **`-F`**                  | `fsr`, `nis`, `linear`, `nearest`   | Upscaling filter algorithm.                             |
-| **`-S`**                  | `integer`, `fit`, `fill`, `stretch` | Scaling mode for aspect ratio handling.                 |
-| **`--force-grab-cursor`** | _None_                              | Confine cursor to Gamescope window.                     |
-| **`--cursor <path>`**     | `<file>`                            | Custom cursor path.                                     |
-| **`--hdr-enabled`**       | _None_                              | Enable HDR metadata and compositing.                    |
+| Flag                      | Argument                                    | Description                                                |
+| :------------------------ | :------------------------------------------ | :--------------------------------------------------------- |
+| **`-w`, `-h`**            | `<width>`, `<height>`                       | Internal game render resolution (what the game sees).      |
+| **`-W`, `-H`**            | `<width>`, `<height>`                       | Output window/display resolution (target display size).    |
+| **`-r`**                  | `<hz>`                                      | Target display refresh rate / FPS cap (`60`, `120`, etc.). |
+| **`-o`**                  | `<hz>`                                      | Unfocused refresh rate / FPS cap.                          |
+| **`-f`**                  | _None_                                      | Fullscreen mode.                                           |
+| **`-b`**                  | _None_                                      | Borderless windowed mode.                                  |
+| **`-F`**                  | `fsr`, `nis`, `linear`, `nearest`, `pixel`  | Upscaling filter algorithm.                                |
+| **`-S`**                  | `auto`, `integer`, `fit`, `fill`, `stretch` | Scaling mode for aspect ratio handling.                    |
+| **`--force-grab-cursor`** | _None_                                      | Confine cursor to Gamescope window.                        |
+| **`--cursor <path>`**     | `<file>`                                    | Custom cursor path.                                        |
+| **`--hdr-enabled`**       | _None_                                      | Enable HDR metadata and compositing.                       |
 
 ---
 
