@@ -17,7 +17,7 @@ The repository enforces a strict unidirectional flow where GitLab serves as the 
 
 ```mermaid
 flowchart LR
-    dev["Local Workstation<br/><code>git push origin</code>"] --> gitlab["GitLab Repository<br/><b>Canonical Source of Truth</b>"]
+    dev["Local Workstation<br/>(git push origin)"] --> gitlab["GitLab Repository<br/>(Canonical Source of Truth)"]
 
     subgraph gitlab_ci ["GitLab CI/CD (Merge Gatekeeper)"]
         gitlab --> test["verify-flake<br/>(nixos/nix:latest container)"]
@@ -26,7 +26,7 @@ flowchart LR
         gitlab --> notify_docs["notify-docs<br/>(repository_dispatch to nix-docs)"]
     end
 
-    gitlab -- "Unidirectional Push Mirror<br/>(Fine-Grained PAT)" --> github["GitHub Repository<br/><b>Read-Only Mirror</b>"]
+    gitlab -- "Unidirectional Push Mirror<br/>(Fine-Grained PAT)" --> github["GitHub Repository<br/>(Read-Only Mirror)"]
 
     subgraph github_actions ["GitHub Actions (Artifacts & Unified Docs)"]
         notify_docs -. "docs-updated" .-> nix_docs["SYKwong/nix-docs<br/>(Astro Starlight + Cloudflare)"]
@@ -69,7 +69,7 @@ Private flake inputs (such as private wallpapers) enclosed within `# BEGIN_PRIVA
 Standard Nix continuous integration workflows on GitHub Actions typically rely on a deep chain of third-party composite actions (such as `actions/checkout`, `determinate-nix-action`, `cachix/install-nix-action`, or `magic-nix-cache`). While convenient, this model introduces distinct maintenance liabilities:
 
 1. **Supply-Chain Attack Surface**: Composite actions run arbitrary JavaScript and third-party binary installers with ambient runner access.
-2. **Node Runtime Deprecation Churn**: GitHub Actions periodically deprecates Node runtime versions (Node 12 &rarr; Node 16 &rarr; Node 20 &rarr; Node 22). Workflows and pinned composite action tags must be continuously audited and bumped across repositories to avoid runner deprecation failures.
+2. **Node Runtime Deprecation Churn**: GitHub Actions periodically deprecates Node runtime versions (Node 12 → Node 16 → Node 20 → Node 22). Workflows and pinned composite action tags must be continuously audited and bumped across repositories to avoid runner deprecation failures.
 3. **Marketplace Outages & Rate Limits**: Relying on external action repositories subjects core flake evaluation to GitHub Marketplace outages, action repository deletions, and runner API rate limits.
 
 On GitLab CI, jobs execute standard POSIX shell scripts directly inside official container images. There are **zero external JavaScript action dependencies**, completely eliminating runtime deprecation cycles and third-party supply-chain vectors for core fleet validation.
@@ -101,8 +101,8 @@ Using pure `git push` options:
 
 - No personal access token is stored or exposed in CI environment variables.
 - The pipeline authenticates using GitLab's short-lived, job-scoped `CI_JOB_TOKEN`.
-- The Merge Request is created by `update-flake-mr` (daily `nixpkgs`-gated schedule via `RUN_FLAKE_UPDATE=true`) or `update-flake-weekly-mr` (Sunday ungated schedule via `RUN_WEEKLY_FLAKE_UPDATE=true` so non-`nixpkgs` flakes stay current during pre-release freezes) with the exact `nix flake update` summary and assigned to the repository owner. Automatic rebasing onto `main`, full system closure build verification, deduplicated common and per-device `dix` package diff summaries in the MR description, failure reporting (`build-error` label and log comment), and automatic merge are handled safely by `flake-update-verifier` on the local desktop workstation (`mini-pc-k8`) during off-peak hours (or interactively via `nverify`), ensuring broken upstream `nixpkgs` revisions never touch `main`. Similarly, `update-wallpaper` (`nwall`) utilizes native push options (`-o merge_request.create`, `-o merge_request.auto_merge`) to submit auto-merging lockfile bumps that bypass CI execution (`when: manual` + `allow_failure: true` rule in `.gitlab-ci.yml`) because they are verified locally via `nrs`.
-- Tag rotation (`create-weekly-stable`) tags the commit and purges tags older than 12 weeks using native git commands in an Alpine container.
+- The Merge Request is created by `update-flake-mr` (daily `nixpkgs`-gated schedule via `RUN_FLAKE_UPDATE=true`) or `update-flake-weekly-mr` (Sunday ungated schedule via `RUN_WEEKLY_FLAKE_UPDATE=true` so non-`nixpkgs` flakes stay current during pre-release freezes) with the exact `nix flake update` summary and assigned to the repository owner. Automatic rebasing onto `main`, full system closure build verification, deduplicated common and per-device `dix` package diff summaries in the MR description, failure reporting (`build-error` label and log comment), and automatic merge are handled safely by `flake-update-verifier` on the local desktop workstation (`mini-pc-k8`) during off-peak hours (or interactively via `nverify` / `just verify`), ensuring broken upstream `nixpkgs` revisions never touch `main`. Similarly, `update-wallpaper` (`nwall`) utilizes native push options (`-o merge_request.create`, `-o merge_request.auto_merge`) to submit auto-merging lockfile bumps that bypass CI execution (`when: manual` + `allow_failure: true` rule in `.gitlab-ci.yml`) because they are verified locally via `nrs`.
+- Tag rotation (`create-weekly-stable`) tags the commit and keeps the 12 most recent `stable-YYYY-MM-DD` tags (pruning older tags by count) using native git commands in an Alpine container.
 - Docs dispatch (`notify-docs`) triggers a `repository_dispatch` (`docs-updated`) on `SYKwong/nix-docs` when `docs/**` changes on `main` (requires the masked `GITHUB_DOCS_TOKEN` CI/CD variable). `SYKwong/nix-docs` also runs a scheduled fallback watcher that pulls the latest `docs/` from `nix-config` (`main`), commits any synced changes into its own repository, and deploys to Cloudflare (`cloudflare/wrangler-action`).
 
 ### E. Multi-Repo Aggregation & Global Edge CDN (`nix-docs` + Cloudflare)
@@ -132,7 +132,7 @@ The split architecture strictly contains operational blast radiuses:
 | **Outage Impact on Merges**    | **Zero Impact**: Highly reliable runners; merges proceed normally | **Zero Impact**: Outages only delay wiki CDN updates or installer ISO releases; never blocks merges                              |
 | **Primary Responsibility**     | `nix flake check`, `nix fmt`, lock updates, release tags          | Building & publishing Astro Starlight wiki to Cloudflare (`SYKwong/nix-docs`) and releasing custom installer ISOs                |
 | **Execution Model**            | Native OCI containers (`nixos/nix`, `alpine`, `curlimages/curl`)  | Shared Ubuntu VM runners (`ubuntu-latest`)                                                                                       |
-| **Dependency Model**           | Raw bash scripts inside container images                          | Composite actions (`actions/checkout`, `cachix/install-nix-action`, `softprops/action-gh-release`, `cloudflare/wrangler-action`) |
+| **Dependency Model**           | Standard shell scripts (`sh` / `bash`) inside container images    | Composite actions (`actions/checkout`, `cachix/install-nix-action`, `softprops/action-gh-release`, `cloudflare/wrangler-action`) |
 | **Action Churn**               | None (no external marketplace actions)                            | Periodic Node runtime upgrades & action bumps                                                                                    |
 | **Automated MR / PR Creation** | Native Git Push Options via `CI_JOB_TOKEN`                        | Requires Personal Access Token or GitHub App                                                                                     |
 | **State / Authority**          | Canonical source of truth (read/write)                            | Downstream mirror (strictly read-only)                                                                                           |
@@ -148,7 +148,7 @@ To maintain stability across both forges, follow these operational rules:
 All development branches, pull/merge requests, and commits must be pushed directly to GitLab:
 
 ```bash
-git remote set-url origin git@gitlab.com:<username>/nix-config.git
+git remote set-url origin git@gitlab.com:<your-username>/nix-config.git
 ```
 
 ### 2. Unidirectional Push Mirroring
@@ -160,7 +160,7 @@ GitLab's repository mirroring feature automatically pushes all branch updates an
 Mark the GitHub repository description as a read-only mirror pointing back to your GitLab canonical repository:
 
 ```text
-[Read-Only Mirror] Primary development on GitLab: https://gitlab.com/<username>/nix-config
+[Read-Only Mirror] Primary development on GitLab: https://gitlab.com/<your-username>/nix-config
 ```
 
 ### 4. GitHub Actions Repository Permissions
@@ -172,7 +172,7 @@ To allow the automated installer ISO release workflow ([`.github/workflows/build
   cachix/*,
   softprops/*,
   ```
-- **Workflow Permissions**: Under **Workflow permissions**, select **Read and write permissions** (required for publishing releases, creating versioned tags, and uploading release binaries via `softprops/action-gh-release`) and check **Allow GitHub Actions to create and approve pull requests**.
+- **Workflow Permissions**: Under **Workflow permissions**, select **Read and write permissions** (required for publishing releases, creating versioned tags, and uploading release binaries via `softprops/action-gh-release`).
 - **Fork Enablement**: If the downstream repository is a fork, navigate to the **Actions** tab and click **"I understand my workflows, go ahead and enable them"** (Actions are disabled by default on newly created forks).
 
 ---
@@ -185,7 +185,7 @@ This repository's unified wiki (`SYKwong/nix-docs`) deploys to **Cloudflare** (W
 flowchart TD
     gitlab["GitLab Primary Repository"] --> cf["Cloudflare Pages<br/>(Direct Webhook / Edge Build)"]
     gitlab --> pages["GitLab Pages<br/>(In-tree CI Runner Job)"]
-    gitlab --> gh_mirror["GitHub Mirror (PAT)"] --> gha["SYKwong/nix-docs<br/>(GitHub Actions)"] --> cf_workers["Cloudflare Workers / Pages"]
+    gitlab -- "notify-docs (repository_dispatch)" --> gha["SYKwong/nix-docs<br/>(GitHub Actions)"] --> cf_workers["Cloudflare Workers / Pages"]
 ```
 
 ### Platform Comparison

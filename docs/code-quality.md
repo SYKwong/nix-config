@@ -38,7 +38,7 @@ Verify formatting and that all flake outputs evaluate cleanly without errors:
 just check
 ```
 
-This runs `nix fmt -- --fail-on-change` and `nix flake check --no-build`, verifying formatting as well as the integrity of all NixOS system closures, Home Manager configurations, and flake outputs.
+This runs `nix fmt -- --fail-on-change` and `nix flake check --no-build`, verifying formatting as well as the integrity of all NixOS system closures, Home Manager configurations, and flake outputs. To evaluate a single host's toplevel derivation quickly, run `just eval [host]`.
 
 ---
 
@@ -54,7 +54,7 @@ git lazy "<commit message>"
 
 #### Under the Hood
 
-The alias executes an inline shell function designed to balance automated code formatting with safety across heterogeneous Git repositories:
+The alias executes an inline shell function (defined as a one-liner in `home/cli/git.nix`, expanded below for readability) designed to balance automated code formatting with safety across heterogeneous Git repositories:
 
 ```bash
 f() {
@@ -112,11 +112,13 @@ Commit messages must strictly follow the **Conventional Commits** specification 
 
 ## 4. Continuous Integration & Lockfile Policy
 
-- **`flake.lock` Management:** The `flake.lock` file is managed strictly by automated CI schedules (`update-flake-mr` and `update-flake-weekly-mr`). Do not update or modify lockfiles locally unless you updated `flake.nix`.
-- **Minimal CI Container Discipline:** CI maintenance jobs using `nixos/nix:latest` operate in a minimal base container without utilities like `awk` or standalone `jq`. All scripted maintenance logic must rely strictly on POSIX `sh` builtins, file redirection rather than piped subshells (ensuring `exit 0` short-circuiting terminates the primary script), and declarative `nix eval` expressions for JSON parsing.
+- **`flake.lock` Management:** The `flake.lock` file is managed by automated CI schedules (`update-flake-mr` and `update-flake-weekly-mr`). Do not update or modify lockfiles locally unless you modified `flake.nix` or are running the dedicated `update-wallpaper` (`nwall` / `just wallpaper`) workflow for the private `wallpapers` input.
+- **Minimal CI Container Discipline:** CI maintenance jobs run in minimal base containers (`nixos/nix:latest` omits `awk` and pre-installed `jq`; `alpine:latest` and `curlimages/curl:latest` ship only POSIX `sh`). Use file redirection rather than piped subshells (so `exit 0` short-circuiting terminates the primary script), use declarative `nix eval` for read-only JSON inspection (fetching `nixpkgs#jq` via `nix run` only when patching `flake.lock`), and stick to POSIX `sh` in non-Nix containers.
 - **Automated MR Superseding & Gate Optimization:** Automated flake updates are split across two scheduled jobs sharing `.update-flake-base`:
   - `update-flake-mr` (`RUN_FLAKE_UPDATE=true`): Gates update cycles on `nixpkgs`—updating `nixpkgs` first and short-circuiting immediately if no upstream changes exist relative to `main`, or if an existing open `flake-update-*` branch already contains the same `nixpkgs` revision.
   - `update-flake-weekly-mr` (`RUN_WEEKLY_FLAKE_UPDATE=true`): Designed for a dedicated Sunday schedule, bypassing the `nixpkgs` gate to update all public inputs even during pre-release `nixpkgs` freezes. It short-circuits if no public inputs changed or if an open `flake-update-*` branch already matches the full public `flake.lock` state.
-    When either job produces a new update, it automatically closes any older unmerged `dependencies` merge requests and deletes their remote branches before creating the fresh update. Automatic rebasing onto `main`, full system closure build verification, deduplicated common and per-device `dix` package diff summaries in the MR description, automated merges, and MR failure reporting (`build-error` label + build log comment) are handled safely by `flake-update-verifier` on the local desktop workstation (or on demand via the `nverify` shell alias).
-- **Pre-merge Verification:** Automated CI pipelines test flake evaluation, formatting, and linting on all merge requests before they can be merged into `main`.
+
+  When either job produces a new update, it automatically closes any older unmerged `dependencies` merge requests and deletes their remote branches before creating the fresh update. Automatic rebasing onto `main`, full system closure build verification, deduplicated common and per-device `dix` package diff summaries in the MR description, automated merges, and MR failure reporting (`build-error` label + build log comment) are handled safely by `flake-update-verifier` on the local desktop workstation (or on demand via `nverify` / `just verify`).
+
+- **Pre-merge Verification:** GitLab CI runs `verify-flake` automatically on non-Draft, non-update merge requests touching `**/*.nix` or `flake.lock`, and sets it to `when: manual` (`allow_failure: true`) for non-Nix changes (Markdown, Lua, Bash, TOML), `treefmt/*` updates, Draft/WIP MRs, and locally verified `*-update-*` branches.
 - **Dual-Forge Architecture:** Fleet evaluations and automated maintenance bots run natively on GitLab CI, while GitHub Actions is restricted to non-critical installer ISO builds and documentation deployments. See [Split CI Architecture](/nix-config/split-ci/) for the complete rationale and operational model.
