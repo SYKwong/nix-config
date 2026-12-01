@@ -6,7 +6,7 @@ description: Managing encrypted system credentials, tokens, and cryptographic ke
 The `secrets/` directory manages encrypted system credentials, tokens, and cryptographic keys using [agenix](https://github.com/ryantm/agenix).
 
 > [!IMPORTANT]
-> **Adopting This Repository**: All `.age` files in `secrets/` are encrypted with the author's private keys and are inaccessible to external users. Running `./adopt.sh <hostname> <username>` automatically purges these secrets and resets `secrets/keys.nix` and `secrets/secrets.nix`.
+> **Adopting This Repository**: All `.age` files in `secrets/` are encrypted with the author's private keys and are inaccessible to external users. Running `./adopt.sh <hostname> <username>` automatically purges these secrets, empties `modules/secrets/default.nix`, and resets `secrets/keys.nix` and `secrets/secrets.nix`.
 >
 > Note that `home/cli/atuin.nix` expects `/run/agenix/atuin-credentials` for auto-login (which skips cleanly if absent; authenticate manually with `atuin login`).
 
@@ -21,7 +21,7 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
   - **Role:** Used to decrypt and edit secrets locally without root privileges, and automatically imported into `modules/core/ssh.nix` for authorized SSH fleet access.
 - **System Keys (`keys.systems`)**:
   - **Identity:** Represents the physical machine host (`/etc/ssh/ssh_host_ed25519_key.pub`).
-  - **Role:** Used by the operating system (systemd / root) to autonomously decrypt system secrets during early boot without human intervention.
+  - **Role:** Used by systemd / root to autonomously decrypt system secrets during early boot without human intervention, and imported into `modules/core/ssh.nix` to populate `programs.ssh.knownHosts` across the fleet.
 
 Secrets in `secrets/secrets.nix` are encrypted to **both** user and system keys so that you can edit them comfortably as an unprivileged user, while NixOS can decrypt them automatically during boot.
 
@@ -47,14 +47,21 @@ agenix -e <secret-name>.age
      keys.systems.framework16
    ];
    ```
-2. Create and edit the encrypted secret file:
+2. Create and edit the encrypted secret file, then stage it so Nix flakes can evaluate it:
    ```bash
    cd secrets
    agenix -e my-secret.age
+   git add my-secret.age
    ```
-3. Reference the secret in your NixOS configuration (e.g. `hosts/<hostname>/config.nix`):
+3. Reference the secret in `modules/secrets/default.nix` (for fleet-wide secrets) or `hosts/<hostname>/config.nix` (for host-specific secrets):
    ```nix
-   age.secrets.my-secret.file = ../../secrets/my-secret.age;
+   age.secrets.my-secret = {
+     file = ../../secrets/my-secret.age;
+     # Optional: set owner/group/mode when the secret must be readable by your user:
+     # owner = username;
+     # group = "users";
+     # mode = "0400";
+   };
    ```
    At runtime, NixOS decrypts the secret to `/run/agenix/my-secret` (accessible via `config.age.secrets.my-secret.path`).
 
@@ -62,12 +69,11 @@ agenix -e <secret-name>.age
 
 When adding a new machine, changing user keys, or rotating credentials:
 
-1. Run [`post-install`](/nix-config/post-installation/) on the new machine to automatically generate keys and insert them into `secrets/keys.nix` (or add them manually).
-2. Ensure the host or user key is included in the recipient list in `secrets/secrets.nix` (new hosts added to `keys.systems` are included automatically in `allKeys`).
+1. Run [`post-install`](/nix-config/post-installation/) on the new machine to automatically generate user and host SSH keys and insert them into `secrets/keys.nix` (or add them manually).
+2. Ensure the host or user key is included in the recipient list in `secrets/secrets.nix` (both `keys.users` and `keys.systems` are included automatically in `allKeys`).
 3. Re-encrypt all existing secrets on an authorized machine with access to an existing private key:
    ```bash
-   cd secrets
-   agenix --rekey
+   just rekey # equivalent to: (cd secrets && agenix --rekey)
    ```
 4. Commit and push the re-encrypted `.age` files.
 
@@ -75,17 +81,17 @@ When adding a new machine, changing user keys, or rotating credentials:
 
 ## 3. Managed Fleet Secrets
 
-| Secret File             | Decrypted Path                  | Description                                                |
-| :---------------------- | :------------------------------ | :--------------------------------------------------------- |
-| `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Network share credentials for local NAS storage.           |
-| `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Atuin sync credentials for cross-machine shell history.    |
-| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | WireGuard `wg-quick` client configuration (`framework16`). |
+| Secret File             | Decrypted Path                  | Scope & Permissions                                           | Format & Consumer                                                                                                               |
+| :---------------------- | :------------------------------ | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------ |
+| `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Fleet-wide (`modules/secrets/default.nix`), root-only         | `mount.cifs` credentials (`username=...`, `password=...`), consumed by `modules/config/networkshare-config.nix`.                |
+| `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Fleet-wide (`modules/secrets/default.nix`), `user:users 0400` | Shell env file (`ATUIN_USERNAME`, `ATUIN_PASSWORD`, `ATUIN_KEY`), consumed by `atuin-auto-login` (`home/cli/atuin.nix`).        |
+| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | Host-specific (`hosts/framework16/config.nix`), root-only     | Full `wg-quick` INI config (`[Interface]`/`[Peer]`), wired via `custom.vpn.wireguard.configFile` (`modules/vpn/wireguard.nix`). |
 
 ---
 
 ## 4. Atuin Shell History Sync Setup (`atuin-credentials.age`)
 
-Atuin uses client-side End-to-End Encryption (E2EE) with ChaCha20-Poly1305. The server (`api.atuin.sh`) never sees plaintext commands. Authenticating any device requires your account credentials and a **24-word client encryption key**.
+Atuin uses client-side End-to-End Encryption (E2EE) with PASETO v4 (`XChaCha20-Poly1305`). The server (`api.atuin.sh`) never sees plaintext commands. Authenticating any device requires your account credentials and a **24-word client encryption key**.
 
 ### Step 1: Register or Retrieve Your Key
 
@@ -122,10 +128,11 @@ Save and exit (`:wq`). Agenix encrypts the secret to all fleet keys defined in `
 
 ### Step 3: Activate Across the Fleet
 
-Trigger a rebuild:
+Trigger a rebuild and authenticate the current session:
 
 ```bash
 nrs
+atuin-auto-login # or re-login; needed once in an active session after first provisioning
 ```
 
-NixOS decrypts the file to `/run/agenix/atuin-credentials`. The `atuin-auto-login` service automatically authenticates Atuin, enabling seamless cross-machine shell history and Fish autosuggestion synchronization.
+NixOS decrypts the file to `/run/agenix/atuin-credentials`. On future logins `atuin-auto-login.service` authenticates automatically; in an already-running session where that `oneshot` service previously exited cleanly before the secret existed, run `atuin-auto-login` (or `systemctl --user restart atuin-auto-login`) once after `nrs`.
