@@ -64,6 +64,7 @@ let
   justSubcommands = [
     "--list"
     "check"
+    "eval"
     "format"
   ];
 

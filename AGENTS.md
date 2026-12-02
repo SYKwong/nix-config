@@ -46,7 +46,7 @@
      - Quoted substitution: `echo "Kernel: $(uname -s)" | tr '[:lower:]' '[:upper:]'`
      - Multi-substitution: `echo "$(uname -s) has uptime $(uptime | awk '{print $3}')"`
      - Standard pipeline: `git log -n 5 --oneline | head -n 2`
-     - Safe `just` commands: `just --list`, `env -C ~/nix-config just format`, `just -d ~/nix-config -f ~/nix-config/justfile --list`
+     - Safe `just` commands: `just --list`, `just eval`, `env -C ~/nix-config just format`, `just -d ~/nix-config -f ~/nix-config/justfile --list`
      - Safe `nix develop` unwrapping (must auto-approve with 0 prompts, even if the current flake has no `devShell`): `nix develop -c echo ok`, `nix develop --command bash -c "meson --version && ninja --version"`, `nix develop -c ./build/test-runner`
   2. **Fail (Auto-denied via denyRules)**:
      - Direct denial: `sudo echo blocked` (must return hook denial)
