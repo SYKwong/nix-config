@@ -129,6 +129,6 @@ On NixOS, all paths in `/nix/store` and `/etc/profiles/` have their timestamps f
 Custom application icons are centralized under the top-level `icons/` directory:
 
 - `icons/Line.png`: Launcher icon for the LINE Helium Browser extension app shortcut (`home/misc/add-desktop-entry.nix`).
-- `icons/protontricks.svg`: Scalable SVG icon for Protontricks (`modules/gaming/default.nix`), automatically resized into standard hicolor icon themes (16×16 to 256×256) during package build.
+- `icons/protontricks.svg`: Scalable SVG icon for Protontricks (`modules/gaming/steam.nix`), automatically resized into standard hicolor icon themes (16×16 to 256×256) during package build.
 
 _Note: `icons/protontricks.svg` uses the Wine icon from the KDE Breeze Icons theme, licensed under [LGPL-3.0-or-later](https://invent.kde.org/frameworks/breeze-icons/-/blob/master/COPYING-ICONS) by the KDE Community._

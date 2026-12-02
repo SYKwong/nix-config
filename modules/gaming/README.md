@@ -8,7 +8,8 @@ This directory provisions system-level gaming infrastructure across the fleet, i
 
 ```text
 modules/gaming/
-├── default.nix                 # Centralized gaming stack definition
+├── default.nix                 # Shared gaming stack & submodule entry point
+├── steam.nix                   # Steam, Protontricks, and Proton-GE submodule
 └── README.md                   # Gaming stack overview and reference
 ```
 
@@ -16,14 +17,22 @@ modules/gaming/
 
 ## Architecture & Components
 
-Configuration is declared in [`default.nix`](./default.nix) and imported across all hosts via [`outputs.nix`](../../outputs.nix) (`custom.gaming.enable = true` by default). To disable the gaming stack on a specific host, set `custom.gaming.enable = false;` in that host's `config.nix`.
+Configuration is split into a shared gaming base in [`default.nix`](./default.nix) and feature submodules (imported across all hosts via [`outputs.nix`](../../outputs.nix)). The entire gaming stack is controlled by a single toggle, `custom.gaming.enable = true` by default (set `custom.gaming.enable = false;` in a host's `config.nix` to opt out):
+
+### Shared Gaming Stack (`default.nix`)
+
+1. **32-bit Graphics (`hardware.graphics.enable32Bit`)**: Explicitly defaults to enabled (`lib.mkDefault true`) so 32-bit Vulkan/graphics libraries remain available for Wine and Proton runtimes.
+2. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
+3. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization (activate per game via `gamemoderun %command%`).
+4. **Management GUI**: Bundles `protonup-qt` for installing and managing custom Proton and Wine versions.
+5. **Controller Udev Rules**: Provisions `game-devices-udev-rules` for non-root access to DualSense, Xbox, Switch, and handheld controllers.
+
+### Steam Submodule (`steam.nix`)
+
+Gated on `custom.gaming.enable`:
 
 1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled (patched with `icons/protontricks.svg` and `StartupWMClass=yad`).
 2. **Proton-GE (`extraCompatPackages`)**: Pre-bundles `proton-ge-bin` directly into Steam's compatibility dropdown without requiring manual GUI downloads.
-3. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
-4. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization (activate per game via `gamemoderun %command%`).
-5. **Controller Udev Rules**: Provisions `game-devices-udev-rules` for non-root access to DualSense, Xbox, Switch, and handheld controllers.
-6. **Management GUI**: Bundles `protonup-qt` for installing and managing custom Proton and Wine versions.
 
 ---
 
