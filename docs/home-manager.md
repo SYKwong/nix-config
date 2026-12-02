@@ -106,9 +106,11 @@ Instead of continuous background daemons, synchronization is automated just-in-t
 - **`Stop`**: Checks `git status --porcelain` (detecting untracked, unstaged, and staged changes) upon conversation completion, stages with `git add -A`, commits, and pushes to remote.
 - **Offline Resilient**: Uses SSH guards (`BatchMode=yes`, `ConnectTimeout=3`). If working offline (or before `dev-notes` is cloned), the hooks safely bypass in milliseconds without blocking prompt execution.
 
-#### Execution Mode & Permission Policy
+#### Execution Mode, Default Model & Permission Policy
 
-Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/cli/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode) and `toolPermission = "request-review"`. This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while `permissions.ask` guards destructive/mutating actions (`git commit/push/reset/restore`, `nixos-rebuild`, `rm`) and `permissions.deny` hard-blocks `sudo`, `dd`, `mkfs.*`, `rm -rf /`, `~/.ssh`, and `.git` directories.
+Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/cli/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode), `toolPermission = "request-review"`, `model = "Orchestrator (Neon)"`, and `orchestrator` (`planner = "Gemini 4 Neon (XHigh)"`, `executor = "Gemini 4 Hydrogen (High)"`). `~/.gemini/antigravity-cli/settings.json` remains declaratively managed by Home Manager (with `rebuild` cleaning up stale `.backup` files on activation). This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while `permissions.ask` guards destructive/mutating actions (`git commit/push/reset/restore`, `nixos-rebuild`, `rm`) and `permissions.deny` hard-blocks `sudo`, `dd`, `mkfs.*`, `rm -rf /`, `~/.ssh`, and `.git` directories.
+
+Because interactive `/model` switches persist to `settings.json`, `home/cli/antigravity.nix` wraps `pkgs.antigravity-cli` to inject `--settings` with both `model` and `orchestrator` (`planner` and `executor`) automatically on new sessions while deferring to subcommands (`models`, `changelog`, `mcp`, `plugin`, etc.), explicit `--model` / `--settings` overrides, and resumed conversations (`-c`/`--continue`, `--conversation`, `-r`/`--resume`).
 
 #### Pre-Approved Git Workspaces
 

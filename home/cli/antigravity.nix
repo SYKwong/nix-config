@@ -661,10 +661,59 @@ let
         if __name__ == "__main__":
             main()
       '';
+  defaultModel = "Orchestrator (Neon)";
+  defaultOrchestrator = {
+    planner = "Gemini 4 Neon (XHigh)";
+    executor = "Gemini 4 Hydrogen (High)";
+  };
+  defaultSessionSettings = builtins.toJSON {
+    model = defaultModel;
+    orchestrator = defaultOrchestrator;
+  };
+
+  antigravityWrapped = pkgs.symlinkJoin {
+    name = "antigravity-cli-wrapped";
+    paths = [ pkgs.antigravity-cli ];
+    meta = pkgs.antigravity-cli.meta or { };
+    postBuild = ''
+      rm "$out/bin/agy"
+      cat > "$out/bin/agy" <<'EOF'
+      #!${pkgs.runtimeShell}
+      set -eu
+
+      should_inject_default_session_settings=1
+
+      case "''${1:-}" in
+        acp|agent|agents|changelog|conversations|help|install|mcp|mic-serve|models|plugin|plugins|remote-control|update)
+          should_inject_default_session_settings=0
+          ;;
+      esac
+
+      if [ "$should_inject_default_session_settings" -eq 1 ]; then
+        for arg in "$@"; do
+          case "$arg" in
+            --model|--model=*|--settings|--settings=*|-h|--help|--version|-v|-c|--continue|--conversation|--conversation=*|-r|--resume|--resume=*)
+              should_inject_default_session_settings=0
+              break
+              ;;
+          esac
+        done
+      fi
+
+      if [ "$should_inject_default_session_settings" -eq 1 ]; then
+        exec "${pkgs.antigravity-cli}/bin/agy" --settings ${pkgs.lib.escapeShellArg defaultSessionSettings} "$@"
+      fi
+
+      exec "${pkgs.antigravity-cli}/bin/agy" "$@"
+      EOF
+      chmod +x "$out/bin/agy"
+    '';
+  };
 in
 {
   programs.antigravity-cli = {
     enable = true;
+    package = antigravityWrapped;
 
     permissions = {
       allow = allowRules;
@@ -682,8 +731,9 @@ in
 
     settings = {
       agentMode = "";
-      model = "Gemini 4 Neon (Medium)";
+      model = defaultModel;
       notifications = true;
+      orchestrator = defaultOrchestrator;
       toolPermission = "request-review";
       trustedWorkspaces = [
         "/home/${username}/nix-config"
