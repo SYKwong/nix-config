@@ -15,13 +15,15 @@ in
 
   options.custom.gaming = {
     enable =
-      lib.mkEnableOption "gaming stack (32-bit graphics, Steam, Gamescope, GameMode, ProtonUp-Qt, controller udev rules)"
+      lib.mkEnableOption "gaming stack (32-bit graphics, ntsync, Steam, Gamescope, GameMode, ProtonUp-Qt, controller udev rules)"
       // {
         default = true;
       };
   };
 
   config = lib.mkIf cfg.enable {
+    boot.kernelModules = [ "ntsync" ];
+
     hardware.graphics.enable32Bit = lib.mkDefault true;
 
     programs = {

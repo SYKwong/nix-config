@@ -22,10 +22,11 @@ Configuration is split into a shared gaming base in [`default.nix`](./default.ni
 ### Shared Gaming Stack (`default.nix`)
 
 1. **32-bit Graphics (`hardware.graphics.enable32Bit`)**: Explicitly defaults to enabled (`lib.mkDefault true`) so 32-bit Vulkan/graphics libraries remain available for Wine and Proton runtimes.
-2. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
-3. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization (activate per game via `gamemoderun %command%`).
-4. **Management GUI**: Bundles `protonup-qt` for installing and managing custom Proton and Wine versions.
-5. **Controller Udev Rules**: Provisions `game-devices-udev-rules` for non-root access to DualSense, Xbox, Switch, and handheld controllers.
+2. **Kernel `ntsync` (`boot.kernelModules`)**: Loads `/dev/ntsync` on Linux 6.14+ (`linuxPackages_latest`) for native kernel-space Windows NT synchronization primitives in Wine and Proton.
+3. **Gamescope**: System-wide micro-compositor enabled with the Vulkan WSI layer (`programs.gamescope.enableWsi = true`).
+4. **GameMode**: Feral Interactive GameMode daemon for automatic CPU governor, GPU clock, and process priority optimization (activate per game via `gamemoderun %command%`).
+5. **Management GUI**: Bundles `protonup-qt` for installing and managing custom Proton and Wine versions.
+6. **Controller Udev Rules**: Provisions `game-devices-udev-rules` for non-root access to DualSense, Xbox, Switch, and handheld controllers.
 
 ### Steam Submodule (`steam.nix`)
 
