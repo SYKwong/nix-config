@@ -660,11 +660,11 @@
     "wallpapers": {
       "flake": false,
       "locked": {
-        "lastModified": 1793430342,
-        "narHash": "sha256-LDxyRTI3KAUS6rggMHGxfEr6eIeSQ+P2TRIrkkCW1wc=",
+        "lastModified": 1796294567,
+        "narHash": "sha256-1h1dWWGdlmjvGQFVOnqnndJ/Khd0Mwhh4ctt8q6aQt4=",
         "ref": "refs/heads/main",
-        "rev": "4b9b9be4774519f9e30ad0524d1318d75eec242d",
-        "revCount": 13,
+        "rev": "307150c0ad3b93d8c57ac75aabb885327886adc8",
+        "revCount": 14,
         "type": "git",
         "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
       },
