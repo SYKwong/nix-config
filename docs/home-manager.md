@@ -135,6 +135,15 @@ Per-project and playground flake environments load automatically on `cd` via `ho
 - **Relaxed Slow-Load Warning**: `config.global.warn_timeout = "30s"` raises direnv's default 5-second `"is taking a while to execute"` warning threshold to accommodate cold flake devShell fetches/evaluations while still alerting on genuinely stuck hooks.
 - **Usage**: Add `use flake` (or `use flake ..#<shell>`) to a project's `.envrc` and trust it once with `direnv allow` (when outside whitelisted prefixes).
 
+### 11. Opt-In Stylix Theming & Native Theme Overrides
+
+Stylix is configured globally with `stylix.autoEnable = false` (`modules/core/stylix.nix`), so user applications only follow Stylix when explicitly opted in (`gtk`, `kde`, and `qt` in `home/theme/default.nix`, plus per-app targets such as `btop`, `fzf`, `lazygit`, `yazi`, `zed`, and `zen-browser`).
+
+Applications that do not opt into Stylix manage their own built-in, native, or custom themes instead—typically where Stylix's generic Base16 templates are a poor fit compared to an app's own theme support:
+
+- **`bat` (`home/cli/bat.nix`)**: Leaves `stylix.targets.bat` disabled and uses `bat`'s built-in `Catppuccin Mocha` syntax theme directly via `programs.bat.config.theme = lib.mkForce "Catppuccin Mocha"`.
+- **Other self-themed apps**: Tools such as `nixvim` (`home/editors/nixvim/ui.nix`), `fish` (`home/shell/fish.nix`), `kitty` (`config/kitty/`), and `vesktop` (`home/social/vesktop.nix`) similarly configure their own native or custom themes rather than following Stylix.
+
 ---
 
 ## Noctalia Idle Management

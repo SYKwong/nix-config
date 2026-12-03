@@ -47,6 +47,10 @@ Idle timeouts and power states are managed natively by Noctalia ([`home/desktop/
 - **Desktop (`mini-pc-k8`)**: 15 min lock (backlight dim and DPMS screen-off omitted on desktops/TVs).
 - **Navigation Keybinds**: Built-in panel `Tab` / `Shift+Tab` (`tab_next` / `tab_previous`) and category (`category_next` / `category_previous`) shortcuts are mapped to unreachable `F24` / `Shift+F24` / `Ctrl+F24` / `Ctrl+Shift+F24` chords to disable default surface navigation overrides.
 
+### 6. Opt-In Stylix Theming
+
+Stylix runs with `autoEnable = false` globally (`modules/core/stylix.nix`), so user targets are enabled explicitly per module. Apps left outside Stylix manage their own built-in, native, or custom themes instead (for example, `bat` in [`home/cli/bat.nix`](./cli/bat.nix) uses its built-in `Catppuccin Mocha` theme rather than `stylix.targets.bat`, alongside self-themed apps such as `nixvim`, `fish`, `kitty`, and `vesktop`).
+
 ---
 
 ## Developer Quick Reference
