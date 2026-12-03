@@ -65,6 +65,16 @@ pkgs.writeShellApplication {
       exit 1
     fi
 
+    WALLPAPER_BRANCH=$(git -C "$WALLPAPER_DIR" symbolic-ref --quiet --short HEAD || true)
+    if [ -n "$WALLPAPER_BRANCH" ]; then
+      log_info "Pulling latest changes in wallpaper repository (origin/''${WALLPAPER_BRANCH})..."
+      if ! git -C "$WALLPAPER_DIR" pull --rebase --autostash origin "$WALLPAPER_BRANCH"; then
+        git -C "$WALLPAPER_DIR" rebase --abort 2>/dev/null || true
+        log_error "Failed to pull latest wallpaper repository changes (rebase conflict)."
+        exit 1
+      fi
+    fi
+
     if [ -n "$(git -C "$WALLPAPER_DIR" status --porcelain)" ]; then
       log_info "Uncommitted changes detected in wallpaper repository; committing..."
       git -C "$WALLPAPER_DIR" add -A
@@ -132,6 +142,91 @@ pkgs.writeShellApplication {
     fi
     log_success "System rebuilt and switched live."
 
+    wait_for_auto_merge() {
+      local repo_dir="$1"
+      local update_branch="$2"
+      local pre_merge_main_sha="$3"
+      local max_wait_seconds=60
+      local poll_interval_seconds=3
+      local elapsed=0
+
+      log_info "Waiting for GitLab auto-merge to land on origin/main (up to ''${max_wait_seconds}s)..."
+      while [ "$elapsed" -lt "$max_wait_seconds" ]; do
+        sleep "$poll_interval_seconds"
+        elapsed=$((elapsed + poll_interval_seconds))
+
+        local remote_refs
+        if ! remote_refs=$(git -C "$repo_dir" ls-remote --heads origin main "$update_branch" 2>/dev/null); then
+          continue
+        fi
+
+        local remote_main_sha=""
+        local remote_update_sha=""
+        local ref_sha
+        local ref_name
+        while IFS=$'\t' read -r ref_sha ref_name; do
+          case "$ref_name" in
+            "refs/heads/main") remote_main_sha="$ref_sha" ;;
+            "refs/heads/''${update_branch}") remote_update_sha="$ref_sha" ;;
+          esac
+        done <<< "$remote_refs"
+
+        if [ -z "$remote_update_sha" ]; then
+          if [ -n "$remote_main_sha" ] && [ "$remote_main_sha" != "$pre_merge_main_sha" ]; then
+            return 0
+          fi
+          log_warn "Remote branch ''${update_branch} disappeared without advancing origin/main."
+          return 1
+        fi
+      done
+
+      log_warn "Timed out waiting for GitLab auto-merge after ''${max_wait_seconds}s."
+      return 1
+    }
+
+    sync_merged_main() {
+      local repo_dir="$1"
+      local original_branch="$2"
+      local update_branch="$3"
+      local pre_merge_main_sha="$4"
+
+      if ! wait_for_auto_merge "$repo_dir" "$update_branch" "$pre_merge_main_sha"; then
+        log_warn "Run 'git pull' on main once the merge request finishes merging."
+        return 1
+      fi
+
+      if [ "$original_branch" = "main" ]; then
+        log_info "Fast-forwarding local main from origin..."
+        if ! git -C "$repo_dir" -c core.hooksPath=/dev/null -c core.fsmonitor=false pull --ff-only origin main; then
+          log_warn "Could not fast-forward local main; run 'git pull' manually."
+          return 1
+        fi
+      else
+        log_info "Updating local main ref from origin/main..."
+        if ! git -C "$repo_dir" fetch origin main; then
+          log_warn "Could not fetch origin/main; run 'git fetch origin main' manually."
+          return 1
+        fi
+        if git -C "$repo_dir" merge-base --is-ancestor refs/heads/main refs/remotes/origin/main 2>/dev/null; then
+          local target_main_sha
+          target_main_sha=$(git -C "$repo_dir" rev-parse refs/remotes/origin/main)
+          if ! git -C "$repo_dir" update-ref refs/heads/main "$target_main_sha"; then
+            log_warn "Could not update local main ref."
+            return 1
+          fi
+        else
+          log_warn "Local main has diverged from origin/main; skipping fast-forward update."
+          return 1
+        fi
+      fi
+
+      git -C "$repo_dir" branch -D "$update_branch" >/dev/null 2>&1 || true
+      git -C "$repo_dir" update-ref -d "refs/remotes/origin/''${update_branch}" >/dev/null 2>&1 || true
+      "/etc/profiles/per-user/${username}/bin/noctalia" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+      log_success "Local main fast-forwarded and temporary branch ''${update_branch} cleaned up."
+      return 0
+    }
+
     # Step 4: commit, push, and automerge
     log_info "Step 4/4: Committing, pushing, and creating auto-merge request..."
     (cd "$REPO" && nix fmt)
@@ -139,6 +234,8 @@ pkgs.writeShellApplication {
     COMMIT_MSG="chore(flake): update wallpapers $(date +'%Y-%m-%d')"
     git -C "$REPO" add flake.lock
     git -C "$REPO" commit -m "$COMMIT_MSG"
+
+    PRE_MERGE_MAIN_SHA=$(git -C "$REPO" ls-remote --heads origin main 2>/dev/null | cut -f1 || true)
 
     log_info "Pushing update branch with GitLab push options for auto-merge..."
     if ! git -C "$REPO" push -u origin "$UPDATE_BRANCH" \
@@ -157,11 +254,21 @@ pkgs.writeShellApplication {
     log_info "Returning repository to ''${ORIGINAL_BRANCH}..."
     git -C "$REPO" checkout "$ORIGINAL_BRANCH"
 
+    MAIN_SYNCED=false
+    if sync_merged_main "$REPO" "$ORIGINAL_BRANCH" "$UPDATE_BRANCH" "$PRE_MERGE_MAIN_SHA"; then
+      MAIN_SYNCED=true
+    fi
+
     echo ""
     log_success "Wallpaper update pipeline finished successfully!"
     printf "    %b1. Wallpaper repository pushed%b\n" "$BOLD" "$RESET"
     printf "    %b2. flake.lock updated%b\n" "$BOLD" "$RESET"
     printf "    %b3. NixOS live switch completed%b\n" "$BOLD" "$RESET"
     printf "    %b4. MR submitted with auto-merge enabled%b\n" "$BOLD" "$RESET"
+    if [ "$MAIN_SYNCED" = true ]; then
+      printf "    %b5. Local main fast-forwarded and temporary branch cleaned up%b\n" "$BOLD" "$RESET"
+    else
+      printf "    %b5. Auto-merge pending (run 'git pull' on main once merged)%b\n" "$BOLD" "$RESET"
+    fi
   '';
 }
