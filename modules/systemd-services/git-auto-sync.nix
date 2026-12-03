@@ -131,13 +131,12 @@ let
 
       expand_repository_path() {
         local raw_path="$1"
-        if [ "$raw_path" = "~" ]; then
-          printf '%s\n' "$HOME"
-        elif [ "''${raw_path#~/}" != "$raw_path" ]; then
-          printf '%s/%s\n' "$HOME" "''${raw_path#~/}"
-        else
-          printf '%s\n' "$raw_path"
-        fi
+        local tilde="~"
+        case "$raw_path" in
+          "$tilde") printf '%s\n' "$HOME" ;;
+          "$tilde/"*) printf '%s/%s\n' "$HOME" "''${raw_path:2}" ;;
+          *) printf '%s\n' "$raw_path" ;;
+        esac
       }
 
       list_repositories() {
