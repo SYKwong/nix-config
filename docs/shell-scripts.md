@@ -43,6 +43,9 @@ The system rebuild engine standardizes configuration deployment across all hosts
 
 The `update-wallpaper` pipeline automates the end-to-end synchronization of private wallpapers into the NixOS configuration:
 
+> [!NOTE]
+> Daily background commits and pushes for `~/Projects/private-wallpaper` are handled automatically by `git-auto-sync` (`modules/systemd-services/git-auto-sync.nix`). `update-wallpaper` (`nwall`) remains the explicit command for updating `flake.lock`, rebuilding the system, and opening the auto-merge MR.
+
 1. **Wallpaper Repo Push**: Inspects the local wallpaper repository (resolved via path priority), commits uncommitted changes (if present), and pushes `HEAD` to `origin` (`private-wallpaper.git`).
 2. **Branching & Flake Update**: Aborts if `nix-config` has uncommitted changes. When starting on `main`, fast-forwards local `main` and branches `wallpaper-update-<timestamp>` from it (when starting on another branch, fetches and branches from `origin/main`), then runs `nix flake update wallpapers`. If `flake.lock` has no diff, the temporary branch is deleted and the script exits early.
 3. **Local Rebuild Verification**: Executes `rebuild` (`nrs`) live on the workstation to verify that the updated wallpaper assets evaluate, build, and switch cleanly.

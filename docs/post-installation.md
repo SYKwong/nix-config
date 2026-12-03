@@ -54,12 +54,13 @@ This interactive flow handles:
 
 ### Additional Manual Post-Onboarding Steps
 
-- **Wallpapers**: Bootstrapped with an in-tree bundled wallpaper (`wallpaper/Exodus-by-dpcdpc11.png`) on initial installation, and managed declaratively as a flake input (`inputs.wallpapers`). When using a private SSH wallpaper repository, running `nrs` after GitLab SSH authentication automatically populates the full wallpaper repository into `/nix/store`.
+- **Wallpapers**: Bootstrapped with an in-tree bundled wallpaper (`wallpaper/Exodus-by-dpcdpc11.png`) on initial installation, and managed declaratively as a flake input (`inputs.wallpapers`). When using a private SSH wallpaper repository, running `nrs` after GitLab SSH authentication automatically populates the full wallpaper repository into `/nix/store`. Once cloned locally at `~/Projects/private-wallpaper`, `git-auto-sync` automatically pulls, commits, and pushes repository changes daily (`update-wallpaper` / `nwall` updates `flake.lock` and rebuilds).
 - **Antigravity Cross-Machine Memory (`dev-notes`)**: Clone your private notes repository to enable cross-machine agent learning:
   ```bash
   git clone git@gitlab.com:<your-username>/dev-notes.git ~/Projects/dev-notes
   ```
-  Antigravity CLI automatically pulls updates at session start and pushes learned notes on session completion. See the [Antigravity Agent Memory Guide](/nix-config/home-manager/#9-antigravity-agent-memory--just-in-time-sync-homecliantigravitynix) for details.
+  Antigravity CLI automatically pulls updates at session start and pushes learned notes on session completion, backed by a daily `git-auto-sync` fallback timer. See the [Antigravity Agent Memory Guide](/nix-config/home-manager/#9-antigravity-agent-memory--just-in-time-sync-homecliantigravitynix) for details.
+- **Optional `git-auto-sync` Repositories**: All default `git-auto-sync` repositories (`private-wallpaper`, `dev-notes`, `flake-templates`, `nix-docs`) skip gracefully with exit `0` until cloned locally, so newly onboarded hosts stay clean with zero failed systemd units.
 
 ---
 

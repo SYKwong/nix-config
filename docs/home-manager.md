@@ -104,6 +104,7 @@ Instead of continuous background daemons, synchronization is automated just-in-t
 
 - **`SessionStart`**: Automatically runs `git pull --rebase --autostash -q` in `~/Projects/dev-notes` before your first prompt.
 - **`Stop`**: Checks `git status --porcelain` (detecting untracked, unstaged, and staged changes) upon conversation completion, stages with `git add -A`, commits, and pushes to remote.
+- **Scheduled Fallback (`git-auto-sync`)**: In addition to session hooks, `modules/systemd-services/git-auto-sync.nix` runs `git-auto-sync-dev-notes.timer` daily in the background (`Nice = 19`, `flock` + `index.lock` wait guards) so manual edits made outside Antigravity sessions and previously offline commits are synchronized automatically.
 - **Offline Resilient**: Uses SSH guards (`BatchMode=yes`, `ConnectTimeout=3`). If working offline (or before `dev-notes` is cloned), the hooks safely bypass in milliseconds without blocking prompt execution.
 
 #### Execution Mode, Default Model & Permission Policy
