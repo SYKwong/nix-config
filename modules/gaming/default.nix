@@ -10,12 +10,13 @@ let
 in
 {
   imports = [
+    ./nadare.nix
     ./steam.nix
   ];
 
   options.custom.gaming = {
     enable =
-      lib.mkEnableOption "gaming stack (32-bit graphics, ntsync, Steam, Gamescope, GameMode, ProtonUp-Qt, controller udev rules)"
+      lib.mkEnableOption "gaming stack (32-bit graphics, ntsync, Steam, Nadare, Gamescope, GameMode, ProtonUp-Qt, controller udev rules)"
       // {
         default = true;
       };
