@@ -57,7 +57,7 @@ The `modules/` directory contains modular, reusable **NixOS system-level** confi
 
 ## Git Auto-Sync (`modules/systemd-services/git-auto-sync.nix`)
 
-`custom.systemd-services.git-auto-sync` provides declarative per-repository `systemd.user` oneshot services and timers (`git-auto-sync-<name>.service` / `.timer`) alongside the `git-auto-sync` CLI helper.
+`custom.systemd-services.git-auto-sync` provides declarative per-repository `systemd.user` oneshot services and timers (`git-auto-sync-<name>.service` / `.timer`) alongside the `git-auto-sync` CLI helper (wrapped in `just sync`, with `just timers` and `just logs` for unit inspection).
 
 - **Default Repositories**: `private-wallpaper` (`~/Projects/private-wallpaper`, commit scope `wallpaper`) and `dev-notes` (`~/Projects/dev-notes`, commit scope `notes`) run full sync, while `flake-templates` (`~/Projects/flake-templates`) and `nix-docs` (`~/Projects/nix-docs`) run with `pullOnly = true` on all hosts.
 - **Sync Scope & Schedule**: Runs daily (`Persistent = true`, `RandomizedDelaySec = "15m"`, idle CPU/IO `Nice = 19`). Each run runs `git pull --rebase --autostash`, commits dirty changes as `sync(<commitScope>): <commitMessage> YYYY-MM-DD HH:MM` (`commitMessage` defaults to `"automated sync"`), and pushes any unpushed commits. Setting `pullOnly = true` on a repository (or passing `-p` / `--pull-only` to `git-auto-sync`) restricts synchronization to fast-forward pulls (`git pull --no-rebase --ff-only --no-autostash`) without staging, committing, or pushing. It only synchronizes the configured repository itself—updating `nix-config`'s `flake.lock` remains manual via `update-wallpaper` (`nwall`).

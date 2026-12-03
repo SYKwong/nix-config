@@ -37,3 +37,15 @@ rekey:
 # Force-run flake-update-verifier on demand
 verify:
     flake-update-verifier --force
+
+# Sync configured Git repositories on demand (pass --list, -p/--pull-only, or repo names)
+sync *args:
+    git-auto-sync {{ args }}
+
+# Inspect user systemd timers (git-auto-sync and flake-update-verifier)
+timers:
+    systemctl --user list-timers --no-pager --full 'git-auto-sync-*' 'flake-update-verifier.timer'
+
+# Show recent journal logs for a user systemd service (default: git-auto-sync-*)
+logs unit='git-auto-sync-*' lines='50':
+    journalctl --user -u '{{ unit }}' -n {{ lines }} --no-pager

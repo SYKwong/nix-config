@@ -26,22 +26,19 @@ modules/systemd-services/
 ## Quick Commands
 
 ```bash
-# Run git-auto-sync manually or list enabled repositories
-git-auto-sync --list
-git-auto-sync                         # Sync all enabled repositories
-git-auto-sync dev-notes               # Sync a single repository
-git-auto-sync -p dev-notes            # Fast-forward pull only (-p / --pull-only)
-
-# Inspect git-auto-sync timer/service status and logs
-systemctl --user list-timers 'git-auto-sync-*'
-journalctl --user -u 'git-auto-sync-*' -n 50 --no-pager
+# Run git-auto-sync via just (or directly with `git-auto-sync`)
+just sync --list                      # or: git-auto-sync --list
+just sync                             # or: git-auto-sync (sync all enabled repos)
+just sync dev-notes                   # or: git-auto-sync dev-notes
+just sync -p dev-notes                # or: git-auto-sync -p dev-notes (-p / --pull-only)
 
 # Force-run flake-update-verifier interactively (bypasses failed-SHA cache)
-nverify     # or: just verify
+nverify                               # or: just verify
 
-# Inspect flake-update-verifier timer/service status and logs
-systemctl --user status flake-update-verifier.timer flake-update-verifier.service
-journalctl --user -u flake-update-verifier.service -n 50 --no-pager
+# Inspect user systemd timers and logs
+just timers                           # or: systemctl --user list-timers 'git-auto-sync-*' 'flake-update-verifier.timer'
+just logs                             # or: journalctl --user -u 'git-auto-sync-*' -n 50 --no-pager
+just logs flake-update-verifier.service
 ```
 
 ---

@@ -31,7 +31,7 @@ graph TD
 nix-config/
 ├── flake.nix                   # Flake input definitions and lockfile reference
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
-├── justfile                    # Task runner recipes (switch, boot, format, check, eval, build-iso, wallpaper, rekey, verify)
+├── justfile                    # Task runner recipes (switch, boot, format, check, eval, build-iso, wallpaper, rekey, verify, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
 ├── .gitlab-ci.yml              # Primary GitLab CI pipeline (verify-flake, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
