@@ -63,7 +63,7 @@ Shell history is synchronized across devices headlessly via Atuin (`home/cli/atu
 - **Autosuggestion Bridging**: Fish's inline ghost-text autosuggestions query local Fish history. To keep suggestions populated with synced commands across machines, `atuin-to-fish` runs automatically at the start of `rebuild` (`nrs`), extracting newly synced commands from Atuin and merging them into Fish history.
 - **Live Prompt Sync**: `fish/conf.d/history-merge.fish` merges newly written commands on prompt, ensuring open sessions immediately reflect incoming suggestions.
 
-### 8. Declarative Zen Browser Pins & Essentials (`home/browsers/zen.nix`)
+### 8. Declarative Zen Browser Pins, Essentials & Space Routing (`home/browsers/zen.nix`)
 
 Zen Browser pinned tabs and global essentials are managed declaratively via `programs.zen-browser.profiles.<name>.pins` through `inputs.zen-browser.homeModules.beta`:
 
@@ -75,6 +75,8 @@ Zen Browser pinned tabs and global essentials are managed declaratively via `pro
   Zen Browser injects this string as `zenSyncId` (`"{<uuid>}"`) inside `zen-sessions.jsonlz4`. It acts as the tab's immutable primary key to track identity across window lifecycles, workspace switches, and nested folder structures (`folderParentId`).
 - **Session Reconciliation (`pinsForce`)**: When `pinsForce = true` and `pinsForceAction = "remove"`, Home Manager compares existing session tabs against declared pins during activation. Undeclared pinned tabs are pruned from the session, while declared pins have their URLs, labels, and ordering (`position`) reconciled without duplicating tabs.
 - **Global Essentials (`isEssential = true`)**: Pins with `isEssential = true` are pinned globally across all Zen workspaces (displayed at the top of the sidebar or in SuperPins grids). Pins without this flag are workspace-scoped.
+- **External Link Routing (`spaceRouting`)**: `programs.zen-browser.profiles.<name>.spaceRouting.defaultExternalRoute = "little-window"` routes links opened from external applications (such as Kitty or desktop apps) into Little Zen via `zen-space-routing.jsonlz4`. Leaving `spaceRouting.force = false` preserves any manually configured domain rules; close Zen Browser before running `nrs` so activation edits to `zen-space-routing.jsonlz4` are not overwritten on exit.
+- **Chrome-Free Little Zen Popup (`userChrome`)**: `userChrome` hides `#zen-appcontent-navbar-wrapper` and resets `#zen-tabbox-wrapper` margins and `.browserSidebarContainer` inner rounding/shadow on `:root[zen-little-window]:not([zen-little-window-urlbar-only])` so Little Zen opens as a border-to-border popup while keeping the URL-bar-only quick-search mode intact. Because hiding the top bar also hides the "Open in Space" button, press `Ctrl + O` (`zen-glance-expand`, rebindable via `keyboardShortcuts` in `home/browsers/zen.nix`) to promote the page into the main Zen window and close Little Zen (focused automatically via Hyprland's `misc.focus_on_activate = true`), or `Ctrl + W` to dismiss it.
 
 ### 9. Antigravity Agent Memory & Just-in-Time Sync (`home/cli/antigravity.nix`)
 

@@ -76,6 +76,6 @@ Stylix runs with `autoEnable = false` globally (`modules/core/stylix.nix`), so u
 
 ## Documentation
 
-For full details on declarative state merging, Atuin sync, Zen Browser pins, Antigravity CLI permissions, direnv, and Noctalia (`idle`, keybinds, `git_sync`), refer to the online guide:
+For full details on declarative state merging, Atuin sync, Zen Browser pins/routing, Antigravity CLI permissions, direnv, and Noctalia (`idle`, keybinds, `git_sync`), refer to the online guide:
 
 📖 **[Home Manager User Configuration](https://nix.kyle-kwong.com/nix-config/home-manager/)**

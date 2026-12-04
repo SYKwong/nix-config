@@ -163,6 +163,10 @@
         };
       };
 
+      spaceRouting = {
+        defaultExternalRoute = "little-window";
+      };
+
       userChrome = ''
         #zen-sidebar-top-buttons,
         #zen-sidebar-top-buttons-separator,
@@ -200,6 +204,19 @@
 
         :root[zen-compact-mode="true"] #nav-bar {
           margin-top: 0px !important;
+        }
+
+        :root[zen-little-window]:not([zen-little-window-urlbar-only]) #zen-appcontent-navbar-wrapper {
+          display: none !important;
+        }
+
+        :root[zen-little-window]:not([zen-little-window-urlbar-only]) #zen-tabbox-wrapper {
+          margin: 0 !important;
+        }
+
+        :root[zen-little-window]:not([zen-little-window-urlbar-only]) #tabbrowser-tabbox #tabbrowser-tabpanels .browserSidebarContainer {
+          border-radius: 0 !important;
+          box-shadow: none !important;
         }
       '';
     };

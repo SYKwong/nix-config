@@ -92,6 +92,65 @@ apply_centered_float("zen-popups", { class = "zen-beta", initial_title = "^(Libr
 apply_centered_float("vpn", { class = "Nordvpn-gui" }, { dim_around = true })
 apply_centered_float("hyprland-file-chooser", { class = "xdg-desktop-portal-gtk" }, { dim_around = true })
 
+hl.window_rule({
+	name = "little-zen",
+	match = { class = "zen-beta", initial_title = "^Little Zen$" },
+	float = true,
+})
+
+local function float_full_height(window_address)
+	local monitor = hl.get_active_monitor()
+	if not monitor then
+		return
+	end
+
+	local window_param = "address:" .. tostring(window_address)
+	local reserved = monitor.reserved or monitor.reserved_area or {}
+	local reserved_left = reserved.left or reserved[1] or 0
+	local reserved_top = reserved.top or reserved[2] or 0
+	local reserved_right = reserved.right or reserved[3] or 0
+	local reserved_bottom = reserved.bottom or reserved[4] or 0
+
+	-- Match looknfeel.lua (float_gaps.bottom = 20, border_size = 2)
+	local bottom_gap = 20
+	local border_size = 2
+	local width_ratio = 0.5
+
+	local logical_monitor_width = monitor.width / monitor.scale
+	local logical_monitor_height = monitor.height / monitor.scale
+	local usable_width = logical_monitor_width - reserved_left - reserved_right
+	local usable_height = logical_monitor_height - reserved_top - reserved_bottom
+
+	local target_width = math.floor(usable_width * width_ratio)
+	local target_height = math.floor(usable_height - bottom_gap - (border_size * 2))
+	local target_x = math.floor(monitor.x + reserved_left + (usable_width - target_width) / 2)
+	local target_y = math.floor(monitor.y + reserved_top + border_size)
+
+	hl.dispatch(hl.dsp.window.resize({
+		x = target_width,
+		y = target_height,
+		relative = false,
+		window = window_param,
+	}))
+	hl.dispatch(hl.dsp.window.move({
+		x = target_x,
+		y = target_y,
+		relative = false,
+		window = window_param,
+	}))
+end
+
+hl.on("window.open", function(opened_window)
+	if not opened_window then
+		return
+	end
+
+	local initial_title = opened_window.initial_title or opened_window.initialTitle
+	if opened_window.class == "zen-beta" and initial_title == "Little Zen" then
+		float_full_height(opened_window.address)
+	end
+end)
+
 -- Dolphin file job progress dialogs (pinned to corner without stealing focus)
 hl.window_rule({
 	name = "dolphin-progress-dialog",
@@ -128,7 +187,7 @@ local function assign_workspace(rule_name, match_criteria, workspace_target, ext
 end
 
 -- Workspace 1: Web browser
-assign_workspace("browser", { class = "^(zen-beta|helium)$" }, 1)
+assign_workspace("browser", { class = "^(zen-beta|helium)$", initial_title = "negative:^Little Zen$" }, 1)
 
 -- Workspace 2: Terminal
 assign_workspace("kitty", { class = "kitty" }, 2)
