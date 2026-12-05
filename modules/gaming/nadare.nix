@@ -67,6 +67,17 @@ let
     xdg-utils
   ];
 
+  defaultGuiEntrypoint = lib.concatStringsSep "\n" [
+    "    if argv is None:"
+    "        import sys"
+    "        cli_args = sys.argv[1:]"
+    "        if not cli_args:"
+    "            return run_cli([\"gui\"])"
+    "        if cli_args == [\"--cli\"]:"
+    "            return run_cli([])"
+    "    return run_cli(argv)"
+  ];
+
   nadarePackage = pkgs.python3Packages.buildPythonApplication {
     pname = "nadare";
     version = "${pyproject.project.version}+${src.shortRev or "dirty"}";
@@ -85,6 +96,9 @@ let
 
       substituteInPlace src/nadare/core/gamesandbox.py src/nadare/core/userns.py \
         --replace-fail '"/bin/true"' '"${pkgs.coreutils}/bin/true"'
+
+      substituteInPlace src/nadare/__main__.py \
+        --replace-fail '    return run_cli(argv)' ${lib.escapeShellArg defaultGuiEntrypoint}
     '';
 
     build-system = resolvePythonDependencies buildSystemRequirements;
@@ -115,6 +129,7 @@ let
     preFixup = ''
       makeWrapperArgs+=(
         "''${qtWrapperArgs[@]}"
+        --set-default QT_QPA_PLATFORM xcb
         --set QTWEBENGINE_RESOURCES_PATH "${pkgs.qt6.qtwebengine}/resources"
         --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ pkgs.vulkan-loader ]}"
         --prefix PATH : "${lib.makeBinPath primaryRuntimeTools}"
@@ -123,7 +138,10 @@ let
     '';
 
     doCheck = false;
-    pythonImportsCheck = [ "nadare" ];
+    pythonImportsCheck = [
+      "nadare"
+      "nadare.__main__"
+    ];
 
     meta = {
       homepage = "https://github.com/frostlinuxdev/nadare";

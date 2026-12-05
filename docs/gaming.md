@@ -39,9 +39,9 @@ Gated on `custom.gaming.enable`:
 
 [Nadare](https://github.com/frostlinuxdev/nadare) is built natively from source as a Python/Qt6 application in [`modules/gaming/nadare.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/nadare.nix), tracking `inputs.nadare` (`flake = false`).
 
-- **Automatic Dependency Resolution**: Parses PEP 508 entries from upstream `pyproject.toml` (base dependencies plus the `signin` `PyQt6-WebEngine` extra) directly into `nixpkgs` `python3Packages`, avoiding manual dependency lists while still leveraging native Qt6 Wayland wrapping.
+- **Automatic Dependency Resolution**: Parses PEP 508 entries from upstream `pyproject.toml` (base dependencies plus the `signin` `PyQt6-WebEngine` extra) directly into `nixpkgs` `python3Packages`, avoiding manual dependency lists while wrapping Qt6 via `qt6.wrapQtAppsHook` (defaulting to `QT_QPA_PLATFORM=xcb` for smoother `QtWidgets` scrolling, overridable via `QT_QPA_PLATFORM=wayland`).
 - **Wrapped Runtime Tools**: Exposes `umu-launcher`, `bubblewrap`, `_7zz`, `xdelta`, and `vulkan-tools` (with `util-linux` and `xdg-utils` appended as fallbacks) on the wrapper `PATH`.
-- **NixOS Path Patches**: Patches `graphics.py` (`vulkaninfo` `PATH` lookup and `/run/opengl-driver/share/vulkan/icd.d`), exposes `vulkan-loader` on `LD_LIBRARY_PATH` for `vkprobe.py`, and replaces `/bin/true` with `${pkgs.coreutils}/bin/true` in `gamesandbox.py` / `userns.py` so Bubblewrap sandbox checks succeed on NixOS.
+- **NixOS Compatibility Patches**: Patches `graphics.py` (`vulkaninfo` `PATH` lookup and `/run/opengl-driver/share/vulkan/icd.d`), exposes `vulkan-loader` on `LD_LIBRARY_PATH` for `vkprobe.py`, replaces `/bin/true` with `${pkgs.coreutils}/bin/true` in `gamesandbox.py` / `userns.py` so Bubblewrap sandbox checks succeed on NixOS, and patches `__main__.py` so invoking `nadare` with no arguments launches the GUI (`nadare --cli` runs the bare CLI).
 - **Verification**: After rebuilding (`nrs`), run `nadare doctor` to verify 32-bit Vulkan, `umu-run`, and Bubblewrap sandbox readiness on the host.
 
 ---
