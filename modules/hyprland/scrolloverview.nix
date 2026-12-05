@@ -13,12 +13,29 @@ hyprlandPlugins.mkHyprlandPlugin {
   dontUseCmakeConfigure = true;
   dontUseMesonConfigure = true;
 
-  # Only patch this exact rev so future flake.lock updates automatically drop the workaround.
+  # Match the exact hook installer body so unrelated upstream updates keep the workaround,
+  # while any upstream change to initDecorationRenderer() fails the build and prompts cleanup.
   # Disables PR #93's global renderRect/renderTexture/scissor hooks that SIGSEGV on Hyprland v0.57.2.
-  postPatch = lib.optionalString (src.rev or "" == "3eb62e3e0093d54cbdcf4f58c831b5b53b3b1ff2") ''
-    substituteInPlace Window.cpp \
-      --replace-fail 'void initDecorationRenderer() {' 'void initDecorationRenderer() { return;'
-  '';
+  postPatch =
+    let
+      brokenInitDecorationRenderer = lib.removeSuffix "\n" ''
+        void initDecorationRenderer() {
+            const auto install = [](CFunctionHook*& hook, const char* name, const char* signature, void* replacement) {
+                hook = HyprlandAPI::createFunctionHook(SCROLLOVERVIEW_HANDLE, findFnOrThrow(name, {signature}), replacement);
+                if (!hook || !hook->hook())
+                    throw std::runtime_error(std::string{"[scrolloverview] Failed enabling decoration hook: "} + name);
+            };
+            install(rectHook, "renderRect", "Render::GL::CHyprOpenGLImpl::renderRect(", reinterpret_cast<void*>(renderDecorationRect));
+            install(textureHook, "renderTexture", "Render::GL::CHyprOpenGLImpl::renderTexture(", reinterpret_cast<void*>(renderDecorationTexture));
+            install(scissorHook, "scissor", "Render::GL::CHyprOpenGLImpl::scissor(Render::CRenderContext&, Hyprutils::Math::CBox const&, bool)",
+                    reinterpret_cast<void*>(scissorDecoration));
+        }
+      '';
+    in
+    ''
+      substituteInPlace Window.cpp \
+        --replace-fail ${lib.escapeShellArg brokenInitDecorationRenderer} 'void initDecorationRenderer() {}'
+    '';
 
   installPhase = ''
     runHook preInstall
