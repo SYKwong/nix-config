@@ -124,4 +124,5 @@ The complete documentation is maintained in-tree under [`docs/`](./docs/) and de
 - Repository icon: NixOS logo, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by the NixOS project.
 - `icons/Line.png`: LINE messaging brand icon (used for the local Helium web app launcher).
 - `icons/protontricks.svg`: Wine icon from KDE Breeze Icons, licensed under [LGPL-3.0-or-later](https://invent.kde.org/frameworks/breeze-icons/-/blob/master/COPYING-ICONS).
+- `cursors/isekaijoucho/`: "Isekaijoucho" custom XCursor theme ([Ko-fi](https://ko-fi.com/s/46c5a34fd5)) by 乱涂乱画ben ([Bilibili](https://space.bilibili.com/4341403) • [X](https://x.com/ben404yg) • [VGen](https://vgen.co/ben404yg)); free from the creator, reselling or re-sharing under a different name is prohibited (see [`cursors/README.md`](./cursors/README.md)).
 - `wallpaper/Exodus-by-dpcdpc11.png`: Artwork "Exodus" by dpcdpc11.

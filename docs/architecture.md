@@ -68,6 +68,7 @@ nix-config/
 │   └── ...                     # Feishin, Foot, Glow, KDE/Dolphin, and qimgv configs
 │
 ├── docs/                       # Documentation Markdown (synced to SYKwong/nix-docs & Cloudflare)
+├── cursors/                    # Custom XCursor theme assets (Isekaijoucho, deduplicated via symlinks)
 ├── icons/                      # Custom launcher icons (Line.png, protontricks.svg)
 ├── wallpaper/                  # Bundled fallback wallpaper when private wallpapers input is absent
 ├── secrets/                    # Agenix encrypted secret vaults
