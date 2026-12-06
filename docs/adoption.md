@@ -88,17 +88,17 @@ git push origin main
 
 ### Script CLI Options
 
-| Flag               | Description                                                                                                                                                      |
-| :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).                                                                                          |
-| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                                                                                                          |
-| `--laptop`         | Enables laptop profile sleep/hibernation hooks (`modules/profiles/laptop/sleep.nix`; does not add `ppd.nix`).                                                    |
-| `--desktop`        | Enables desktop workstation profile (_default_; note: disables Wi-Fi via `modules/profiles/desktop/wireless-config.nix`).                                        |
-| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock and a `16G` swapfile in `disko.nix` (does not auto-add Lanzaboote; resize swap for >16GB RAM hibernation). |
-| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                                                                                                      |
-| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                                                                                                        |
-| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference.                                                                                     |
-| `-h`, `--help`     | Displays CLI usage and exits.                                                                                                                                    |
+| Flag               | Description                                                                                                                                                                          |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).                                                                                                              |
+| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                                                                                                                              |
+| `--laptop`         | Enables laptop profile sleep/hibernation hooks (`modules/profiles/laptop/sleep.nix`; does not add `ppd.nix`).                                                                        |
+| `--desktop`        | Enables desktop workstation profile (_default_; note: defaults Wi-Fi off via `modules/profiles/desktop/wireless-config.nix`, overridable with `custom.wireless.wifi.enable = true`). |
+| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock and a `16G` swapfile in `disko.nix` (does not auto-add Lanzaboote; resize swap for >16GB RAM hibernation).                     |
+| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                                                                                                                          |
+| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                                                                                                                            |
+| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference.                                                                                                         |
+| `-h`, `--help`     | Displays CLI usage and exits.                                                                                                                                                        |
 
 ### What `adopt.sh` Automates
 

@@ -8,7 +8,7 @@ This directory contains form-factor system profiles (`desktop`, `laptop`). Profi
 
 | Profile                     | Target Form Factor                           | Characteristics & Included Modules                                                                                                                                    |
 | :-------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[`desktop/`](./desktop)** | Fixed workstations & HTPCs (`mini-pc-k8`)    | Disables Wi-Fi, powers on Bluetooth at boot, static CIFS NAS automounts (`fileSystems.<mount>`).                                                                      |
+| **[`desktop/`](./desktop)** | Fixed workstations & HTPCs (`mini-pc-k8`)    | Defaults Wi-Fi off and Bluetooth power-on-boot on (`lib.mkDefault`, overridable per host), static CIFS NAS automounts (`fileSystems.<mount>`).                        |
 | **[`laptop/`](./laptop)**   | Portable clamshell notebooks (`framework16`) | Lid/power-key `suspend-then-hibernate` (`30min` delay, docked lid ignored), on-demand CIFS reachability oneshot/timer + NetworkManager dispatcher (`check-nas-cifs`). |
 
 _(Note: [`adopt.sh`](../../adopt.sh) automatically removes `networkshare.nix` from both profiles when adopting this repository.)_
@@ -22,7 +22,7 @@ modules/profiles/
 ├── desktop/
 │   ├── default.nix             # Desktop profile entrypoint
 │   ├── networkshare.nix        # Static CIFS NAS automounts
-│   └── wireless-config.nix     # Disables Wi-Fi and powers on Bluetooth at boot
+│   └── wireless-config.nix     # Defaults Wi-Fi off and Bluetooth power-on-boot on (lib.mkDefault)
 ├── laptop/
 │   ├── default.nix             # Laptop profile entrypoint
 │   ├── networkshare.nix        # On-demand CIFS mount (noauto) via check-nas-cifs oneshot/30s timer + NM dispatcher

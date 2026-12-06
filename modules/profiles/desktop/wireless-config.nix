@@ -1,6 +1,8 @@
+{ lib, ... }:
+
 {
   custom.wireless = {
-    wifi.enable = false;
-    bluetooth.powerOnBoot = true;
+    wifi.enable = lib.mkDefault false;
+    bluetooth.powerOnBoot = lib.mkDefault true;
   };
 }
