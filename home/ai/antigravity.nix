@@ -1,4 +1,9 @@
-{ pkgs, username, ... }:
+{
+  lib,
+  pkgs,
+  username,
+  ...
+}:
 
 let
   projectRepos = [
@@ -213,6 +218,15 @@ let
     "write_file(/home/${username}/nix-config/.git)"
   ]
   ++ map (repo: "write_file(/home/${username}/Projects/${repo}/.git)") projectRepos;
+
+  askRules = [
+    "command(git commit)"
+    "command(git push)"
+    "command(git reset)"
+    "command(git restore)"
+    "command(nixos-rebuild)"
+    "command(rm)"
+  ];
 
   extractCommands =
     rules:
@@ -710,8 +724,42 @@ let
       chmod +x "$out/bin/agy"
     '';
   };
+
+  hubConfig = {
+    userSettings = {
+      autoExecutionPolicy = "CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX";
+      enableNotificationsForSpecialEvents = true;
+      enableTerminalSandbox = true;
+      globalPermissionGrants = {
+        allow = allowRules;
+        ask = askRules;
+        deny = denyRules;
+      };
+      nonWorkspaceFileAccessPolicy = "AGENT_SETTING_POLICY_ASK";
+      permissionGrantsV2Migrated = true;
+      permissionPreset = "AGENT_PERMISSION_PRESET_DEFAULT";
+      remoteControlEnabled = true;
+    };
+  };
+
+  hubConfigJson = pkgs.writeText "antigravity-hub-config.json" (builtins.toJSON hubConfig);
 in
 {
+  home.packages = [ pkgs.antigravity-hub ];
+
+  home.activation.antigravityHubConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    CONFIG_FILE="$HOME/.gemini/config/config.json"
+    mkdir -p "$(dirname "$CONFIG_FILE")"
+    (
+      umask 077
+      if [ ! -s "$CONFIG_FILE" ]; then
+        printf '{}' > "$CONFIG_FILE"
+      fi
+      ${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$CONFIG_FILE" "${hubConfigJson}" > "$CONFIG_FILE.tmp"
+      mv "$CONFIG_FILE.tmp" "$CONFIG_FILE"
+    )
+  '';
+
   programs.antigravity-cli = {
     enable = true;
     package = antigravityWrapped;
@@ -719,15 +767,7 @@ in
     permissions = {
       allow = allowRules;
       deny = denyRules;
-
-      ask = [
-        "command(git commit)"
-        "command(git push)"
-        "command(git reset)"
-        "command(git restore)"
-        "command(nixos-rebuild)"
-        "command(rm)"
-      ];
+      ask = askRules;
     };
 
     settings = {

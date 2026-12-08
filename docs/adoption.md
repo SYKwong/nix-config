@@ -113,7 +113,7 @@ git push origin main
 > `adopt.sh` uses portable POSIX/Bash tools and does not require Nix (though `flake.lock` is only refreshed automatically when `nix` is present). It can be run on Linux, macOS, or WSL prior to flashing installation media, and all generated Nix files are pre-formatted to repository standards.
 
 > [!IMPORTANT]
-> **Manual review after `adopt.sh`**: A few personal preferences are not rewritten automatically and should be adjusted for your environment before building: `modules/core/system.nix` (`time.timeZone`), `hosts/installer/default.nix` (embedded ISO `origin` URL if building your own custom ISO), `modules/systemd-services/git-auto-sync.nix` (`repositories` paths — note that uncloned default paths skip gracefully with exit `0` and will not fail systemd timers until customized or disabled), `home/desktop/noctalia.nix` (per-host display scaling, default wallpaper, and `git_sync` repo paths), and `home/cli/antigravity.nix` (trusted `projectRepos`).
+> **Manual review after `adopt.sh`**: A few personal preferences are not rewritten automatically and should be adjusted for your environment before building: `modules/core/system.nix` (`time.timeZone`), `hosts/installer/default.nix` (embedded ISO `origin` URL if building your own custom ISO), `modules/systemd-services/git-auto-sync.nix` (`repositories` paths — note that uncloned default paths skip gracefully with exit `0` and will not fail systemd timers until customized or disabled), `home/desktop/noctalia.nix` (per-host display scaling, default wallpaper, and `git_sync` repo paths), and `home/ai/antigravity.nix` (trusted `projectRepos`).
 
 ---
 

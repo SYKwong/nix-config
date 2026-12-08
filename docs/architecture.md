@@ -50,8 +50,9 @@ nix-config/
 │   └── ...                     # Gaming, power management, VPN, wireless, secrets
 │
 ├── home/                       # Pure user-space Home Manager modules
+│   ├── ai/                     # AI agent tooling (Antigravity CLI, Antigravity Hub)
 │   ├── browsers/               # Web browsers (Zen Browser, Helium)
-│   ├── cli/                    # CLI tools (antigravity, atuin, bat, btop, direnv, eza, fastfetch, fzf, git, yazi, yt-dlp, zoxide)
+│   ├── cli/                    # CLI tools (atuin, bat, btop, direnv, eza, fastfetch, fzf, git, yazi, yt-dlp, zoxide)
 │   ├── core/                   # Baseline user session and XDG defaults
 │   ├── desktop/                # Noctalia desktop shell (bar, OSD, lockscreen, runner, git_sync)
 │   ├── editors/                # NixVim (declarative Neovim) and Zed

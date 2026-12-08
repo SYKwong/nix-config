@@ -36,9 +36,9 @@
   - Search all `*.md` files (`grep`) for any removed, renamed, or behavior-changed symbols, packages, scripts, flags, or paths to catch indirect stale references.
   - Verify code examples and Markdown hygiene: ensure CLI flags, Nix snippets (using `_`-prefixed unused args for `deadnix`), Mermaid diagrams, and GFM tables (no unescaped `|` inside table cells) match the actual implementation.
 
-## Antigravity CLI Verification (`home/cli/antigravity.nix`)
+## Antigravity CLI Verification (`home/ai/antigravity.nix`)
 
-- Mandatory Test Suite: Whenever `home/cli/antigravity.nix` is modified, execute the verification suite before marking a task ready for merge:
+- Mandatory Test Suite: Whenever `home/ai/antigravity.nix` is modified, execute the verification suite before marking a task ready for merge:
   1. **Pass (Auto-approved / 0 prompts)**:
      - Nested substitution: `echo $(basename $(dirname $(which git)))`
      - Backtick pipeline substitution: `cat \`which git\` | head -n 1`

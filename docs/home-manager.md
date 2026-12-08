@@ -11,8 +11,9 @@ The `home/` directory contains declarative user-space configurations managed by 
 
 | Category        | Path             | Description                                                                                                                           |
 | :-------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| **`ai/`**       | `home/ai/`       | AI agent tooling (Antigravity CLI, Antigravity Hub).                                                                                  |
 | **`core/`**     | `home/core/`     | Baseline user environment (`xdg.userDirs`, default folder structures).                                                                |
-| **`cli/`**      | `home/cli/`      | Terminal utilities (`antigravity`, `atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`).   |
+| **`cli/`**      | `home/cli/`      | Terminal utilities (`atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`).                  |
 | **`desktop/`**  | `home/desktop/`  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management, `git_sync` plugin).                                     |
 | **`browsers/`** | `home/browsers/` | Web browsers (Zen Browser, Helium).                                                                                                   |
 | **`editors/`**  | `home/editors/`  | Text editors, primarily NixVim (declarative Neovim) and Zed.                                                                          |
@@ -44,7 +45,7 @@ Common configurations are shared by all machines. If a machine requires unique u
 
 ### 5. Declarative Application State Merging
 
-For applications that persist mutable JSON state directly in profile paths (such as Helium Browser's Chromium `Preferences`), configuration values are declared as Nix attribute sets, rendered via `pkgs.writeText`, and merged into `$HOME` during Home Manager activation hooks (`home.activation.<name>`) using `jq` deep-merging to prevent user profile state erasure.
+For applications that persist mutable JSON state directly in profile paths (such as Helium Browser's Chromium `Preferences` and Antigravity Hub's `~/.gemini/config/config.json`), configuration values are declared as Nix attribute sets, rendered via `pkgs.writeText`, and merged into `$HOME` during Home Manager activation hooks (`home.activation.<name>`) using `jq` deep-merging to prevent user profile state erasure.
 
 ### 6. Workload-Segmented Media Players
 
@@ -78,7 +79,7 @@ Zen Browser pinned tabs and global essentials are managed declaratively via `pro
 - **External Link Routing (`spaceRouting`)**: `programs.zen-browser.profiles.<name>.spaceRouting.defaultExternalRoute = "little-window"` routes links opened from external applications (such as Kitty or desktop apps) into Little Zen via `zen-space-routing.jsonlz4`. Leaving `spaceRouting.force = false` preserves any manually configured domain rules; close Zen Browser before running `nrs` so activation edits to `zen-space-routing.jsonlz4` are not overwritten on exit.
 - **Chrome-Free Little Zen Popup (`userChrome`)**: `userChrome` hides `#zen-appcontent-navbar-wrapper` and resets `#zen-tabbox-wrapper` margins and `.browserSidebarContainer` inner rounding/shadow on `:root[zen-little-window]:not([zen-little-window-urlbar-only])` so Little Zen opens as a border-to-border popup while keeping the URL-bar-only quick-search mode intact. Because hiding the top bar also hides the "Open in Space" button, press `Ctrl + O` (`zen-glance-expand`, rebindable via `keyboardShortcuts` in `home/browsers/zen.nix`) to promote the page into the main Zen window and close Little Zen (focused automatically via Hyprland's `misc.focus_on_activate = true`), or `Ctrl + W` to dismiss it.
 
-### 9. Antigravity Agent Memory & Just-in-Time Sync (`home/cli/antigravity.nix`)
+### 9. Antigravity Agent Memory & Just-in-Time Sync (`home/ai/antigravity.nix`)
 
 Antigravity CLI (`agy`) persistent memory and cross-machine knowledge synchronization is managed through two complementary mechanisms:
 
@@ -102,7 +103,7 @@ To initialize cross-machine agent memory across your fleet:
 
 #### Just-in-Time Lifecycle Hooks
 
-Instead of continuous background daemons, synchronization is automated just-in-time via `home/cli/antigravity.nix`:
+Instead of continuous background daemons, synchronization is automated just-in-time via `home/ai/antigravity.nix`:
 
 - **`SessionStart`**: Automatically runs `git pull --rebase --autostash -q` in `~/Projects/dev-notes` before your first prompt.
 - **`Stop`**: Checks `git status --porcelain` (detecting untracked, unstaged, and staged changes) upon conversation completion, stages with `git add -A`, commits, and pushes to remote.
@@ -111,13 +112,17 @@ Instead of continuous background daemons, synchronization is automated just-in-t
 
 #### Execution Mode, Default Model & Permission Policy
 
-Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/cli/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode), `toolPermission = "request-review"`, `model = "Orchestrator (Neon)"`, and `orchestrator` (`planner = "Gemini 4 Neon (XHigh)"`, `executor = "Gemini 4 Hydrogen (High)"`). `~/.gemini/antigravity-cli/settings.json` remains declaratively managed by Home Manager (with `rebuild` cleaning up stale `.backup` files on activation). This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while `permissions.ask` guards destructive/mutating actions (`git commit/push/reset/restore`, `nixos-rebuild`, `rm`) and `permissions.deny` hard-blocks `sudo`, `dd`, `mkfs.*`, `rm -rf /`, `~/.ssh`, and `.git` directories.
+Since Antigravity CLI v1.5.7+ defaults `agentMode` to `"auto"` (which auto-approves workspace edits, reads outside the workspace, and auto-evaluates commands outside the terminal sandbox), `home/ai/antigravity.nix` explicitly pins `agentMode = ""` (`default` mode), `toolPermission = "request-review"`, `model = "Orchestrator (Neon)"`, and `orchestrator` (`planner = "Gemini 4 Neon (XHigh)"`, `executor = "Gemini 4 Hydrogen (High)"`). `~/.gemini/antigravity-cli/settings.json` remains declaratively managed by Home Manager (with `rebuild` cleaning up stale `.backup` files on activation). This ensures only commands and workspace paths explicitly permitted by `allowRules` and `pipelineAllowHook` run without prompting, while `permissions.ask` guards destructive/mutating actions (`git commit/push/reset/restore`, `nixos-rebuild`, `rm`) and `permissions.deny` hard-blocks `sudo`, `dd`, `mkfs.*`, `rm -rf /`, `~/.ssh`, and `.git` directories.
 
-Because interactive `/model` switches persist to `settings.json`, `home/cli/antigravity.nix` wraps `pkgs.antigravity-cli` to inject `--settings` with both `model` and `orchestrator` (`planner` and `executor`) automatically on new sessions while deferring to subcommands (`models`, `changelog`, `mcp`, `plugin`, etc.), explicit `--model` / `--settings` overrides, and resumed conversations (`-c`/`--continue`, `--conversation`, `-r`/`--resume`).
+Because interactive `/model` switches persist to `settings.json`, `home/ai/antigravity.nix` wraps `pkgs.antigravity-cli` to inject `--settings` with both `model` and `orchestrator` (`planner` and `executor`) automatically on new sessions while deferring to subcommands (`models`, `changelog`, `mcp`, `plugin`, etc.), explicit `--model` / `--settings` overrides, and resumed conversations (`-c`/`--continue`, `--conversation`, `-r`/`--resume`).
+
+#### Antigravity Hub Sync (`~/.gemini/config/config.json`)
+
+`home/ai/antigravity.nix` also installs `pkgs.antigravity-hub` and deep-merges the shared `allowRules` / `askRules` / `denyRules` (`userSettings.globalPermissionGrants`) plus Hub policy settings (`permissionPreset = "AGENT_PERMISSION_PRESET_DEFAULT"`, `autoExecutionPolicy = "CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX"`, `enableTerminalSandbox`, `nonWorkspaceFileAccessPolicy = "AGENT_SETTING_POLICY_ASK"`, `enableNotificationsForSpecialEvents`, and `remoteControlEnabled`) into `~/.gemini/config/config.json` via `home.activation.antigravityHubConfig` (`jq -s '.[0] * .[1]'` under `umask 077` to preserve `0600` permissions). This preserves per-host runtime fields (`plugins`, `sidecars`, `remoteControlHostname`) while `~/.gemini/GEMINI.md` and `~/.gemini/config/hooks.json` are shared natively between CLI and Hub. Close Antigravity Hub before running `nrs` so activation merges are not overwritten on exit.
 
 #### Pre-Approved Git Workspaces
 
-To streamline multi-repo workflows without interactive permission prompts, `home/cli/antigravity.nix` pre-approves safe read, staging, branch/working-tree (`status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`, `stash`), and hook-disabled `--ff-only` trunk pull subcommands both unscoped and via `git -C <dir>` across `~/nix-config` and the explicit `projectRepos` allowlist (`dev-notes`, `flake-templates`, `nix-docs`, `nixos-hardware`, `noctalia` under `~/Projects`). History-publishing and reset operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
+To streamline multi-repo workflows without interactive permission prompts, `home/ai/antigravity.nix` pre-approves safe read, staging, branch/working-tree (`status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`, `stash`), and hook-disabled `--ff-only` trunk pull subcommands both unscoped and via `git -C <dir>` across `~/nix-config` and the explicit `projectRepos` allowlist (`dev-notes`, `flake-templates`, `nix-docs`, `nixos-hardware`, `noctalia` under `~/Projects`). History-publishing and reset operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
 
 #### Pre-Approved Build Tools in Development Shells
 

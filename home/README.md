@@ -6,18 +6,19 @@ This directory contains pure **Home Manager** user-space configurations. Everyth
 
 ## Directory Taxonomy
 
-| Category        | Description                                                                                                                                       |
-| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`core/`**     | Baseline user environment configuration (`xdg.userDirs`, default folder structures).                                                              |
-| **`cli/`**      | Terminal utilities and CLI tools (`antigravity`, `atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`). |
-| **`desktop/`**  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management, `git_sync` plugin).                                                 |
-| **`browsers/`** | Web browsers (Zen Browser, Helium).                                                                                                               |
-| **`editors/`**  | Text editors, primarily NixVim (declarative Neovim configuration) and Zed.                                                                        |
-| **`media/`**    | Media players and desktop streaming clients (`feishin`, `mpv`, `jellyfin-desktop`).                                                               |
-| **`shell/`**    | Fish shell functions/theme/history merge, Starship prompt (`fish.nix`), and shell aliases (`alias.nix`).                                          |
-| **`social/`**   | Messaging and social clients (`vesktop`).                                                                                                         |
-| **`theme/`**    | GTK dark-mode defaults and opt-in Stylix user targets (`gtk`, `kde`, `qt`).                                                                       |
-| **`misc/`**     | System glue: out-of-store dotfiles (`dotfile.nix`), custom/hidden `.desktop` entries, and KDE Sycoca invalidation (`desktop-cache.nix`).          |
+| Category        | Description                                                                                                                              |
+| :-------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ai/`**       | AI agent tooling (Antigravity CLI, Antigravity Hub).                                                                                     |
+| **`core/`**     | Baseline user environment configuration (`xdg.userDirs`, default folder structures).                                                     |
+| **`cli/`**      | Terminal utilities and CLI tools (`atuin`, `bat`, `btop`, `direnv`, `eza`, `fastfetch`, `fzf`, `git`, `yazi`, `yt-dlp`, `zoxide`).       |
+| **`desktop/`**  | Noctalia desktop shell (status bar, OSD, lockscreen, runner, idle management, `git_sync` plugin).                                        |
+| **`browsers/`** | Web browsers (Zen Browser, Helium).                                                                                                      |
+| **`editors/`**  | Text editors, primarily NixVim (declarative Neovim configuration) and Zed.                                                               |
+| **`media/`**    | Media players and desktop streaming clients (`feishin`, `mpv`, `jellyfin-desktop`).                                                      |
+| **`shell/`**    | Fish shell functions/theme/history merge, Starship prompt (`fish.nix`), and shell aliases (`alias.nix`).                                 |
+| **`social/`**   | Messaging and social clients (`vesktop`).                                                                                                |
+| **`theme/`**    | GTK dark-mode defaults and opt-in Stylix user targets (`gtk`, `kde`, `qt`).                                                              |
+| **`misc/`**     | System glue: out-of-store dotfiles (`dotfile.nix`), custom/hidden `.desktop` entries, and KDE Sycoca invalidation (`desktop-cache.nix`). |
 
 ---
 
@@ -58,7 +59,7 @@ Stylix runs with `autoEnable = false` globally (`modules/core/stylix.nix`), so u
 ### 1. Adding a New CLI Utility or App
 
 - Create a dedicated module in `home/cli/<tool>.nix` and import it from [`home/cli/default.nix`](./cli/default.nix).
-- For GUI or desktop apps, check the appropriate category (`browsers/`, `editors/`, `media/`, `social/`).
+- For GUI or desktop apps, check the appropriate category (`ai/`, `browsers/`, `editors/`, `media/`, `social/`).
 
 ### 2. Modifying Shell Aliases & Functions
 
@@ -76,6 +77,6 @@ Stylix runs with `autoEnable = false` globally (`modules/core/stylix.nix`), so u
 
 ## Documentation
 
-For full details on declarative state merging, Atuin sync, Zen Browser pins/routing, Antigravity CLI permissions, direnv, and Noctalia (`idle`, keybinds, `git_sync`), refer to the online guide:
+For full details on declarative state merging, Atuin sync, Zen Browser pins/routing, Antigravity CLI/Hub permissions, direnv, and Noctalia (`idle`, keybinds, `git_sync`), refer to the online guide:
 
 📖 **[Home Manager User Configuration](https://nix.kyle-kwong.com/nix-config/home-manager/)**
