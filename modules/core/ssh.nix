@@ -7,6 +7,7 @@
 
 let
   keys = import ../../secrets/keys.nix;
+  externalHosts = keys.externalHosts or { };
   otherMachines = [ ];
 
   getHostAliases =
@@ -33,6 +34,13 @@ let
     '') hosts
   );
 
+  sshJumpHostConfig = lib.optionalString (externalHosts ? "ssh-jump") ''
+    Host ssh-jump
+      HostName 192.168.50.217
+      User ssh-jump
+      HostKeyAlias ssh-jump
+  '';
+
   knownHostEntries = lib.mapAttrs (name: key: {
     publicKey = key;
     extraHostNames = [
@@ -40,6 +48,13 @@ let
     ]
     ++ (lib.optionals (hosts ? ${name}) (getHostAliases name hosts.${name}));
   }) keys.systems;
+
+  sshJumpKnownHost = lib.optionalAttrs (externalHosts ? "ssh-jump") {
+    "ssh-jump" = {
+      publicKey = externalHosts."ssh-jump";
+      extraHostNames = [ "192.168.50.217" ];
+    };
+  };
 in
 {
   services.openssh = {
@@ -47,6 +62,11 @@ in
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
+      AuthenticationMethods = "publickey";
+      PermitRootLogin = "no";
+      AllowUsers = [ username ];
+      MaxAuthTries = 3;
+      LoginGraceTime = 20;
     };
   };
 
@@ -54,8 +74,8 @@ in
     builtins.attrValues keys.users ++ otherMachines;
 
   programs.ssh = {
-    extraConfig = hostConfigs;
+    extraConfig = hostConfigs + sshJumpHostConfig;
 
-    knownHosts = knownHostEntries;
+    knownHosts = knownHostEntries // sshJumpKnownHost;
   };
 }

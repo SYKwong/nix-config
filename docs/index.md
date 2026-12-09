@@ -26,7 +26,7 @@ hero:
 | **Getting Started** | Setting up new machines from scratch          | [System Installation](/nix-config/installation/) • [Adoption & Forking](/nix-config/adoption/) • [Post-Installation](/nix-config/post-installation/) • [BIOS & Firmware](/nix-config/bios-update/)                                                              |
 | **Architecture**    | Flake organization and machine topologies     | [Flake Architecture](/nix-config/architecture/) • [Split CI Architecture](/nix-config/split-ci/) • [Hosts Inventory](/nix-config/hosts/) • [Home Manager](/nix-config/home-manager/) • [Dotfiles](/nix-config/dotfiles/)                                        |
 | **Modules**         | Reusable system capabilities and integrations | [System Modules](/nix-config/modules/) • [Gaming & Gamescope](/nix-config/gaming/) • [Sunshine Streaming](/nix-config/sunshine/) • [Flatpak (Archived)](/nix-config/flatpak/) • [Shell Scripts](/nix-config/shell-scripts/) • [Overlays](/nix-config/overlays/) |
-| **Operations**      | Day-to-day maintenance and security           | [Secrets (agenix)](/nix-config/secrets/) • [Desktop Entries](/nix-config/desktop-entries/) • [Code Quality](/nix-config/code-quality/)                                                                                                                          |
+| **Operations**      | Day-to-day maintenance and security           | [Secrets (agenix)](/nix-config/secrets/) • [SSH Bastion](/nix-config/ssh-bastion/) • [Desktop Entries](/nix-config/desktop-entries/) • [Code Quality](/nix-config/code-quality/)                                                                                |
 
 ---
 

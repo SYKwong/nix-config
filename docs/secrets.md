@@ -22,6 +22,9 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
 - **System Keys (`keys.systems`)**:
   - **Identity:** Represents the physical machine host (`/etc/ssh/ssh_host_ed25519_key.pub`).
   - **Role:** Used by systemd / root to autonomously decrypt system secrets during early boot without human intervention, and imported into `modules/core/ssh.nix` to populate `programs.ssh.knownHosts` across the fleet.
+- **External Host Keys (`keys.externalHosts`)**:
+  - **Identity:** Represents non-NixOS infrastructure hosts (such as the `ssh-jump` bastion VM).
+  - **Role:** Imported into `modules/core/ssh.nix` to populate `programs.ssh.knownHosts` only, and intentionally excluded from `secrets/secrets.nix` (`allKeys`) so agenix secrets are never encrypted to bastion or external hosts.
 
 Secrets in `secrets/secrets.nix` are encrypted to **both** user and system keys so that you can edit them comfortably as an unprivileged user, while NixOS can decrypt them automatically during boot.
 
@@ -81,11 +84,12 @@ When adding a new machine, changing user keys, or rotating credentials:
 
 ## 3. Managed Fleet Secrets
 
-| Secret File             | Decrypted Path                  | Scope & Permissions                                           | Format & Consumer                                                                                                               |
-| :---------------------- | :------------------------------ | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------ |
-| `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Fleet-wide (`modules/secrets/default.nix`), root-only         | `mount.cifs` credentials (`username=...`, `password=...`), consumed by `modules/config/networkshare-config.nix`.                |
-| `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Fleet-wide (`modules/secrets/default.nix`), `user:users 0400` | Shell env file (`ATUIN_USERNAME`, `ATUIN_PASSWORD`, `ATUIN_KEY`), consumed by `atuin-auto-login` (`home/cli/atuin.nix`).        |
-| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | Host-specific (`hosts/framework16/config.nix`), root-only     | Full `wg-quick` INI config (`[Interface]`/`[Peer]`), wired via `custom.vpn.wireguard.configFile` (`modules/vpn/wireguard.nix`). |
+| Secret File             | Decrypted Path                  | Scope & Permissions                                               | Format & Consumer                                                                                                               |
+| :---------------------- | :------------------------------ | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Fleet-wide (`modules/secrets/default.nix`), root-only             | `mount.cifs` credentials (`username=...`, `password=...`), consumed by `modules/config/networkshare-config.nix`.                |
+| `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Fleet-wide (`modules/secrets/default.nix`), `user:users 0400`     | Shell env file (`ATUIN_USERNAME`, `ATUIN_PASSWORD`, `ATUIN_KEY`), consumed by `atuin-auto-login` (`home/cli/atuin.nix`).        |
+| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | Host-specific (`hosts/framework16/config.nix`), root-only         | Full `wg-quick` INI config (`[Interface]`/`[Peer]`), wired via `custom.vpn.wireguard.configFile` (`modules/vpn/wireguard.nix`). |
+| `ssh-jump-fw16.age`     | `/run/agenix/ssh-jump-fw16`     | Host-specific (`hosts/framework16/config.nix`), `user:users 0400` | OpenSSH client config defining `jump-home` and `k8-wan` (`ProxyJump`), loaded via `Include` in `hosts/framework16/config.nix`.  |
 
 ---
 
@@ -136,3 +140,34 @@ atuin-auto-login # or re-login; needed once in an active session after first pro
 ```
 
 NixOS decrypts the file to `/run/agenix/atuin-credentials`. On future logins `atuin-auto-login.service` authenticates automatically; in an already-running session where that `oneshot` service previously exited cleanly before the secret existed, run `atuin-auto-login` (or `systemctl --user restart atuin-auto-login`) once after `nrs`.
+
+---
+
+## 5. WAN SSH Bastion Config (`ssh-jump-fw16.age`)
+
+To keep your DDNS hostname, custom WAN port, and target LAN IP out of Git, `framework16` loads its WAN `ProxyJump` configuration from `/run/agenix/ssh-jump-fw16` via `Include` in `hosts/framework16/config.nix`. For the Proxmox VM, `sshd`, and UniFi setup walkthrough, see [SSH Bastion & Remote ProxyJump](/nix-config/ssh-bastion/).
+
+1. Open `secrets/ssh-jump-fw16.age` in your editor:
+   ```bash
+   cd secrets
+   agenix -e ssh-jump-fw16.age
+   ```
+2. Populate the SSH config template:
+   ```sshconfig
+   Host jump-home
+     HostName <your-ddns-host>
+     Port <custom-wan-port>
+     User ssh-jump
+     HostKeyAlias ssh-jump
+     ServerAliveInterval 30
+     ServerAliveCountMax 3
+
+   Host k8-wan
+     HostName <desktop-fixed-ip>
+     User k8-kyle
+     HostKeyAlias mini-pc-k8
+     ProxyJump jump-home
+     ServerAliveInterval 30
+     ServerAliveCountMax 3
+   ```
+3. Stage the encrypted file (`git add secrets/ssh-jump-fw16.age`) and rebuild (`nrs`). Both `HostKeyAlias` values reuse the pinned host keys from `secrets/keys.nix` (`keys.externalHosts."ssh-jump"` and `keys.systems."mini-pc-k8"`).
