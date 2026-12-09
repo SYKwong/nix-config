@@ -87,7 +87,7 @@ agenix -e <secret-name>.age
 
 Atuin auto-authenticates on login via `atuin-auto-login.service` when `/run/agenix/atuin-credentials` is present (in an already-active session after first provisioning with `nrs`, run `atuin-auto-login` once). Expected format:
 
-```env
+```dotenv
 ATUIN_USERNAME="<your-username>"
 ATUIN_PASSWORD="<your-password>"
 ATUIN_KEY="word1 word2 word3 ... word24"
@@ -101,7 +101,7 @@ _(Retrieve your 24-word key on an existing machine using `atuin key`, or create 
 
 Loaded on `framework16` via `Include /run/agenix/ssh-jump-fw16` (`hosts/framework16/config.nix`) so you can reach `mini-pc-k8` over WAN with `ssh k8-wan` without exposing DDNS hostnames or WAN ports in Git (see [SSH Bastion & Remote ProxyJump](https://nix.kyle-kwong.com/nix-config/ssh-bastion/) for the VM, `sshd`, and UniFi setup). Expected format:
 
-```sshconfig
+```ssh-config
 Host jump-home
   HostName <your-ddns-host>
   Port <custom-wan-port>

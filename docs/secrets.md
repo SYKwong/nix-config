@@ -122,7 +122,7 @@ agenix -e atuin-credentials.age
 
 Fill in your account username, password, and the 24-word encryption key:
 
-```env
+```dotenv
 ATUIN_USERNAME="<your-username>"
 ATUIN_PASSWORD="<your-password>"
 ATUIN_KEY="word1 word2 word3 ... word24"
@@ -153,7 +153,7 @@ To keep your DDNS hostname, custom WAN port, and target LAN IP out of Git, `fram
    agenix -e ssh-jump-fw16.age
    ```
 2. Populate the SSH config template:
-   ```sshconfig
+   ```ssh-config
    Host jump-home
      HostName <your-ddns-host>
      Port <custom-wan-port>
