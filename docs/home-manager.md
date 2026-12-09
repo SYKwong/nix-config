@@ -68,12 +68,7 @@ Shell history is synchronized across devices headlessly via Atuin (`home/cli/atu
 
 Zen Browser pinned tabs and global essentials are managed declaratively via `programs.zen-browser.profiles.<name>.pins` through `inputs.zen-browser.homeModules.beta`:
 
-- **Pin Identification (`id`)**: Every pin requires a unique RFC 4122 Version 4 UUID string. Generate a fresh ID via the standard CLI command `uuidgen`:
-  ```bash
-  uuidgen
-  # Output: ddcbb895-1e7d-4e6c-9192-16c72361028a
-  ```
-  Zen Browser injects this string as `zenSyncId` (`"{<uuid>}"`) inside `zen-sessions.jsonlz4`. It acts as the tab's immutable primary key to track identity across window lifecycles, workspace switches, and nested folder structures (`folderParentId`).
+- **Pin Identification (`id`)**: Leave `id` unset on pins and spaces; `zen-browser-flake` deterministically derives each UUID from its attribute path (renaming an attribute changes its derived UUID) and injects it as `zenSyncId` (`"{<uuid>}"`) inside `zen-sessions.jsonlz4` to track tab identity across window lifecycles, workspace switches, and nested folders (`folderParentId`). When cross-referencing an ID (for example, assigning `workspace` or `folderParentId`), reference `spaces."<name>".id` or `pins."<name>".id` rather than hardcoding UUIDs.
 - **Session Reconciliation (`pinsForce`)**: When `pinsForce = true` and `pinsForceAction = "remove"`, Home Manager compares existing session tabs against declared pins during activation. Undeclared pinned tabs are pruned from the session, while declared pins have their URLs, labels, and ordering (`position`) reconciled without duplicating tabs.
 - **Global Essentials (`isEssential = true`)**: Pins with `isEssential = true` are pinned globally across all Zen workspaces (displayed at the top of the sidebar or in SuperPins grids). Pins without this flag are workspace-scoped.
 - **External Link Routing (`spaceRouting`)**: `programs.zen-browser.profiles.<name>.spaceRouting.defaultExternalRoute = "little-window"` routes links opened from external applications (such as Kitty or desktop apps) into Little Zen via `zen-space-routing.jsonlz4`. Leaving `spaceRouting.force = false` preserves any manually configured domain rules; close Zen Browser before running `nrs` so activation edits to `zen-space-routing.jsonlz4` are not overwritten on exit.

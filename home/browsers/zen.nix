@@ -149,14 +149,12 @@
       pinsForceAction = "remove";
       pins = {
         "nix-config" = {
-          id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
           url = "https://gitlab.com/kylekwong/nix-config";
           position = 100;
           isEssential = true;
         };
 
         "github" = {
-          id = "b1c2d3e4-f5a6-7890-abcd-ef1234567890";
           url = "https://github.com";
           position = 200;
           isEssential = true;
