@@ -323,6 +323,7 @@ in
         repos = {
           nix-config = "~/nix-config";
           nix-docs = "~/Projects/nix-docs";
+          homelab-docs = "~/Projects/homelab-docs";
           flake-templates = "~/Projects/flake-templates";
         };
         update_commands = {

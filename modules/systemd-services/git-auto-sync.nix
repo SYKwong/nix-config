@@ -24,6 +24,11 @@ let
       pullOnly = true;
     };
 
+    homelab-docs = {
+      path = "~/Projects/homelab-docs";
+      pullOnly = true;
+    };
+
     nix-docs = {
       path = "~/Projects/nix-docs";
       pullOnly = true;

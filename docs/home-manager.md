@@ -117,7 +117,7 @@ Because interactive `/model` switches persist to `settings.json`, `home/ai/antig
 
 #### Pre-Approved Git Workspaces
 
-To streamline multi-repo workflows without interactive permission prompts, `home/ai/antigravity.nix` pre-approves safe read, staging, branch/working-tree (`status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`, `stash`), and hook-disabled `--ff-only` trunk pull subcommands both unscoped and via `git -C <dir>` across `~/nix-config` and the explicit `projectRepos` allowlist (`dev-notes`, `flake-templates`, `nix-docs`, `nixos-hardware`, `noctalia` under `~/Projects`). History-publishing and reset operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
+To streamline multi-repo workflows without interactive permission prompts, `home/ai/antigravity.nix` pre-approves safe read, staging, branch/working-tree (`status`, `diff`, `log`, `branch`, `checkout`, `switch`, `fetch`, `rebase`, `add`, `rm`, `stash`), and hook-disabled `--ff-only` trunk pull subcommands both unscoped and via `git -C <dir>` across `~/nix-config` and the explicit `projectRepos` allowlist (`dev-notes`, `flake-templates`, `homelab-docs`, `nix-docs`, `nixos-hardware`, `noctalia` under `~/Projects`). History-publishing and reset operations (`commit`, `push`, `reset`, `restore`) remain strictly guarded.
 
 #### Pre-Approved Build Tools in Development Shells
 
@@ -134,7 +134,7 @@ Per-project and playground flake environments load automatically on `cd` via `ho
 
 - **Fish Integration**: `programs.direnv.enableFishIntegration = true` hooks directory changes in Fish, loading `.envrc` environments into the active shell and unloading them when leaving the directory.
 - **Persistent Caching (`nix-direnv`)**: `programs.direnv.nix-direnv.enable = true` caches evaluated flake environments under `.direnv/` for instant subsequent loads and registers GC roots so `nix-collect-garbage` preserves project toolchains.
-- **Trusted Prefixes**: `config.whitelist.prefix` auto-trusts `.envrc` files under `~/Projects/flake-templates`, `~/Projects/nix-docs`, and `~/Projects/playground` without requiring `direnv allow`, while untrusted directories elsewhere still prompt for approval.
+- **Trusted Prefixes**: `config.whitelist.prefix` auto-trusts `.envrc` files under `~/Projects/flake-templates`, `~/Projects/homelab-docs`, `~/Projects/nix-docs`, and `~/Projects/playground` without requiring `direnv allow`, while untrusted directories elsewhere still prompt for approval.
 - **Relaxed Slow-Load Warning**: `config.global.warn_timeout = "30s"` raises direnv's default 5-second `"is taking a while to execute"` warning threshold to accommodate cold flake devShell fetches/evaluations while still alerting on genuinely stuck hooks.
 - **Usage**: Add `use flake` (or `use flake ..#<shell>`) to a project's `.envrc` and trust it once with `direnv allow` (when outside whitelisted prefixes).
 

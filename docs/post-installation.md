@@ -60,7 +60,7 @@ This interactive flow handles:
   git clone git@gitlab.com:<your-username>/dev-notes.git ~/Projects/dev-notes
   ```
   Antigravity CLI automatically pulls updates at session start and pushes learned notes on session completion, backed by a daily `git-auto-sync` fallback timer. See the [Antigravity Agent Memory Guide](/nix-config/home-manager/#9-antigravity-agent-memory--just-in-time-sync-homeaiantigravitynix) for details.
-- **Optional `git-auto-sync` Repositories**: All default `git-auto-sync` repositories (`private-wallpaper`, `dev-notes`, `flake-templates`, `nix-docs`) skip gracefully with exit `0` until cloned locally, so newly onboarded hosts stay clean with zero failed systemd units.
+- **Optional `git-auto-sync` Repositories**: All default `git-auto-sync` repositories (`private-wallpaper`, `dev-notes`, `flake-templates`, `homelab-docs`, `nix-docs`) skip gracefully with exit `0` until cloned locally, so newly onboarded hosts stay clean with zero failed systemd units.
 
 ---
 

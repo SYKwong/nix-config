@@ -9,6 +9,7 @@ let
   projectRepos = [
     "dev-notes"
     "flake-templates"
+    "homelab-docs"
     "nix-docs"
     "nixos-hardware"
     "noctalia"
