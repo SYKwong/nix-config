@@ -42,12 +42,45 @@ let
     '') hosts
   );
 
-  sshJumpHostConfig = lib.optionalString (externalHosts ? "ssh-jump") ''
-    Host ssh-jump
-      HostName 192.168.50.217
-      User ssh-jump
-      HostKeyAlias ssh-jump
-  '';
+  externalHostDefs = {
+    docker = {
+      hostName = "192.168.50.246";
+      user = "docker";
+    };
+    nas = {
+      hostName = "192.168.50.32";
+      user = "kylekwong";
+      aliases = [ "media" ];
+    };
+    proxmox = {
+      hostName = "192.168.50.10";
+      user = "root";
+      aliases = [ "pve" ];
+    };
+    "ssh-jump" = {
+      hostName = "192.168.50.217";
+      user = "ssh-jump";
+    };
+    truenas = {
+      hostName = "192.168.51.10";
+      user = "truenas_admin";
+    };
+    unifi = {
+      hostName = "192.168.1.2";
+      user = "unifi";
+    };
+  };
+
+  activeExternalHosts = lib.filterAttrs (name: _: externalHosts ? ${name}) externalHostDefs;
+
+  externalHostConfigs = lib.concatLines (
+    lib.mapAttrsToList (name: info: ''
+      Host ${lib.concatStringsSep " " ([ name ] ++ (info.aliases or [ ]))}
+        HostName ${info.hostName}
+        User ${info.user}
+        HostKeyAlias ${name}
+    '') activeExternalHosts
+  );
 
   knownHostEntries = lib.mapAttrs (name: key: {
     publicKey = key;
@@ -57,12 +90,10 @@ let
     ++ (lib.optionals (hosts ? ${name}) (getHostAliases name hosts.${name}));
   }) effectiveSystemKeys;
 
-  sshJumpKnownHost = lib.optionalAttrs (externalHosts ? "ssh-jump") {
-    "ssh-jump" = {
-      publicKey = externalHosts."ssh-jump";
-      extraHostNames = [ "192.168.50.217" ];
-    };
-  };
+  externalKnownHosts = lib.mapAttrs (name: info: {
+    publicKey = externalHosts.${name};
+    extraHostNames = [ info.hostName ] ++ (info.aliases or [ ]);
+  }) activeExternalHosts;
 in
 {
   services.openssh = {
@@ -94,8 +125,8 @@ in
   );
 
   programs.ssh = {
-    extraConfig = hostConfigs + sshJumpHostConfig;
+    extraConfig = hostConfigs + externalHostConfigs;
 
-    knownHosts = knownHostEntries // sshJumpKnownHost;
+    knownHosts = knownHostEntries // externalKnownHosts;
   };
 }

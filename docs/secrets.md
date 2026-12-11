@@ -26,8 +26,8 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
   - **Identity:** Ed25519 user (`~/.ssh/id_ed25519.pub`) and host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys.
   - **Role:** Consumed by `secrets/secrets.nix` (`allKeys`) for interactive editing and autonomous boot-time secret decryption (since `age` cannot encrypt to ECDSA keys), and temporarily retained as an SSH fallback in `modules/core/ssh.nix` and `hosts/installer/default.nix` until migrated to native post-quantum `age` keys.
 - **External Host Keys (`keys.externalHosts`)**:
-  - **Identity:** Represents non-NixOS infrastructure hosts (such as the `ssh-jump` bastion VM).
-  - **Role:** Imported into `modules/core/ssh.nix` to populate `programs.ssh.knownHosts` only, and intentionally excluded from `secrets/secrets.nix` (`allKeys`) so agenix secrets are never encrypted to bastion or external hosts.
+  - **Identity:** Represents non-NixOS homelab infrastructure hosts (`ssh-jump`, `proxmox`, `docker`, `unifi`, `nas`, `truenas`).
+  - **Role:** Imported into `modules/core/ssh.nix` to populate `programs.ssh.knownHosts` and SSH aliases only, and intentionally excluded from `secrets/secrets.nix` (`allKeys`) so agenix secrets are never encrypted to bastion or external hosts.
 
 Secrets in `secrets/secrets.nix` are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so that you can edit them comfortably as an unprivileged user, while NixOS can decrypt them automatically during boot.
 
