@@ -23,7 +23,7 @@ flowchart LR
 - **No WAN exposure on `main`:** All WAN SSH ingress terminates on `ssh-jump` inside the `server` subnet where UniFi IPS/IDS is active.
 - **Hypervisor isolation:** Running `ssh-jump` as a dedicated KVM virtual machine (rather than sharing an LXC host kernel or NAS container) provides a separate guest kernel boundary with zero NAS mounts or application credentials.
 - **End-to-end SSH encryption:** `ProxyJump` opens a raw TCP forward (`direct-tcpip`) through `ssh-jump` and negotiates a separate inner SSH session directly between `framework16` and `mini-pc-k8`. Private SSH keys never leave `framework16`, and `ssh-jump` cannot inspect inner session traffic.
-- **Separated agenix trust:** `ssh-jump`'s host key lives under `keys.externalHosts` in `secrets/keys.nix` (outside `keys.systems` and `allKeys`), so agenix secrets are never encrypted to the bastion VM.
+- **Separated agenix trust:** `ssh-jump`'s host key lives under `keys.externalHosts` in `secrets/keys.nix` (outside `keys.agenix` and `allKeys`), so agenix secrets are never encrypted to the bastion VM.
 
 ---
 
@@ -80,6 +80,17 @@ printf '%s\n' \
 
 - `framework16`: Allowed from both LAN (`192.168.1.0/24`) and WAN; WAN sessions are locked down by `sshd_config`.
 - `mini-pc-k8`: Restricted to `192.168.1.0/24` LAN only for bastion maintenance.
+
+### Host Key (ECDSA P-384)
+
+Debian generates a 256-bit ECDSA host key by default. Regenerate `/etc/ssh/ssh_host_ecdsa_key` at 384 bits before pinning `externalHosts."ssh-jump"` in `secrets/keys.nix`:
+
+```bash
+sudo rm -f /etc/ssh/ssh_host_ecdsa_key*
+sudo ssh-keygen -t ecdsa -b 384 -N "" -f /etc/ssh/ssh_host_ecdsa_key
+sudo systemctl reload ssh
+cat /etc/ssh/ssh_host_ecdsa_key.pub
+```
 
 ### Daemon Configuration (`/etc/ssh/sshd_config.d/00-bastion.conf`)
 

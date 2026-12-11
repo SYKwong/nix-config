@@ -29,6 +29,7 @@
   };
 
   externalHosts = {
-    "ssh-jump" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEli+zH4Lq5XjGjE7SPiRyDylLa5tRypmAo005EIIO16";
+    "ssh-jump" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMgqtU5B7tjaO9/0U7s3zOyZyEqsvKuW0tGYKjcJ804/QkXfLwnni1nSDbkgg/tD97/D/KRbgngsUh/qCCDVIMMcSigAnuaFW9n7vcsG8f9dc5Ck67+IlqWdiX3560noRA==";
   };
 }
