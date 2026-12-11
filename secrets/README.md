@@ -34,11 +34,12 @@ secrets/
 
 Public keys are defined in [`keys.nix`](./keys.nix) as the single source of truth across the repository:
 
-- **User Keys (`keys.users`)**: Individual human user keys (`~/.ssh/id_ed25519.pub`). Used to decrypt and edit secrets locally without root privileges, and imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) for fleet SSH access.
-- **System Keys (`keys.systems`)**: Host machine keys (`/etc/ssh/ssh_host_ed25519_key.pub`). Used by systemd / root to autonomously decrypt system secrets at boot time, and imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) to populate `programs.ssh.knownHosts`.
+- **Primary SSH User Keys (`keys.users`)**: Individual human user ECDSA P-384 keys (`~/.ssh/id_ecdsa.pub`), imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) and [`hosts/installer/default.nix`](../hosts/installer/default.nix) for fleet SSH access.
+- **Primary SSH System Keys (`keys.systems`)**: Host machine ECDSA P-384 keys (`/etc/ssh/ssh_host_ecdsa_key.pub`), imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) to populate `programs.ssh.knownHosts` across the fleet.
+- **Agenix & Legacy SSH Fallback Keys (`keys.agenix.users` / `keys.agenix.systems`)**: Ed25519 user (`~/.ssh/id_ed25519.pub`) and host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys consumed by [`secrets.nix`](./secrets.nix) for interactive editing and boot-time secret decryption (since `age` cannot encrypt to ECDSA keys), and temporarily retained as an SSH fallback in [`modules/core/ssh.nix`](../modules/core/ssh.nix) and [`hosts/installer/default.nix`](../hosts/installer/default.nix) until migrated to `age1pq`.
 - **External Host Keys (`keys.externalHosts`)**: Non-NixOS infrastructure host keys (such as `ssh-jump`) imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) for `programs.ssh.knownHosts` only — intentionally excluded from [`secrets.nix`](./secrets.nix) (`allKeys`) so agenix secrets are never encrypted to bastion or external hosts.
 
-Secrets in [`secrets.nix`](./secrets.nix) are encrypted to **both** user and system keys so you can edit them comfortably as an unprivileged user while NixOS decrypts them at boot.
+Secrets in [`secrets.nix`](./secrets.nix) are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so you can edit them comfortably as an unprivileged user while NixOS decrypts them at boot.
 
 ---
 
@@ -53,11 +54,11 @@ agenix -e <secret-name>.age
 
 ### Create a New Secret
 
-1. Add the secret and allowed recipient keys (both user and system keys, or `allKeys`) to [`secrets.nix`](./secrets.nix):
+1. Add the secret and allowed recipient keys (both `keys.agenix.users` and `keys.agenix.systems`, or `allKeys`) to [`secrets.nix`](./secrets.nix):
    ```nix
    "my-secret.age".publicKeys = [
-     keys.users.framework16
-     keys.systems.framework16
+     keys.agenix.users.framework16
+     keys.agenix.systems.framework16
    ];
    ```
 2. Create and edit the encrypted secret, then stage it for Nix flake evaluation:
@@ -74,8 +75,8 @@ agenix -e <secret-name>.age
 
 ### Rekey Secrets (Adding or Rotating Keys)
 
-1. Run `post-install` on the new machine to generate user and host SSH keys and insert them into [`keys.nix`](./keys.nix) (or add them manually).
-2. Ensure the host or user key is in the recipient list in [`secrets.nix`](./secrets.nix) (both `keys.users` and `keys.systems` are included automatically in `allKeys`).
+1. Run `post-install` on the new machine to generate ECDSA P-384 and legacy Ed25519 user/host SSH keys and insert them into [`keys.nix`](./keys.nix) (or add them manually).
+2. Ensure the host or user key is in the recipient list in [`secrets.nix`](./secrets.nix) (both `keys.agenix.users` and `keys.agenix.systems` are included automatically in `allKeys`).
 3. Re-encrypt all secrets on an authorized machine with access to an existing private key:
    ```bash
    just rekey # equivalent to: (cd secrets && agenix --rekey)

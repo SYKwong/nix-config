@@ -115,6 +115,10 @@ EOF
 {
   users = { };
   systems = { };
+  agenix = {
+    users = { };
+    systems = { };
+  };
 }
 EOF
 

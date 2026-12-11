@@ -22,16 +22,24 @@ Following an automated installation via `install-nixos`, complete the onboarding
 The declarative onboarding script is pre-installed globally across all fleet workstations:
 
 ```bash
+# Interactive (prompts securely for a passphrase if user SSH keys do not exist yet)
 post-install
+
+# Automated / non-interactive (when user SSH keys do not exist yet)
+post-install --passphrase-file /path/to/passphrase.txt
+# or: SSH_PASSPHRASE="<passphrase>" post-install
+# or: post-install --passphrase "<passphrase>"
 ```
 
-### What `post-install` Does Automatically (Hands-off):
+### What `post-install` Does Automatically:
 
 - **Converts Git Remote:** Converts `origin` from HTTPS to SSH (e.g. `git@gitlab.com:<your-username>/nix-config.git` or GitHub equivalent based on your clone URL).
 - **Seeds Dolphin State:** Copies `config/kde/dolphin/dolphinstaterc` to `~/.local/state/dolphinstaterc` if absent (skipped under `--auth-only`).
 - **Enrolls TPM2:** Automatically runs `systemd-cryptenroll` against PCR 7 (`--tpm2-device=auto --tpm2-pcrs=7`) if a LUKS container (`/dev/disk/by-partlabel/disk-main-luks`) and TPM2 device are detected — prompts for your `sudo` and LUKS passwords (automatically skipped on unencrypted storage).
-- **Generates SSH Keys:** Creates ed25519 keys for both the host (`/etc/ssh/ssh_host_ed25519_key`) and the user (`~/.ssh/id_ed25519`) if they do not exist.
-- **Registers Public Keys & Attempts Rekey:** Injects the newly generated public keys into `secrets/keys.nix` under the current hostname and attempts `agenix --rekey` (printing fallback rekey instructions if this host is not yet authorized).
+- **Generates SSH Keys:**
+  - **Host keys (passphrase-less):** Generates ECDSA P-384 (`/etc/ssh/ssh_host_ecdsa_key`) and legacy Ed25519 (`/etc/ssh/ssh_host_ed25519_key`, for boot-time `agenix` decryption) if missing.
+  - **User keys (passphrase-protected, `-a 100`):** Generates primary ECDSA P-384 (`~/.ssh/id_ecdsa`) and legacy Ed25519 (`~/.ssh/id_ed25519`, for `agenix`) if missing. Passphrases can be supplied via `--passphrase` / `-p`, `--passphrase-file <path|->` (recommended over `--passphrase` to keep secrets out of shell history and process listings), or `SSH_PASSPHRASE`; when omitted on an interactive TTY, `post-install` prompts with hidden input and confirmation (non-interactive runs fail with a usage error if new user keys must be generated). Unlock `~/.ssh/id_ecdsa` once via GNOME Keyring (`gcr-ssh-agent`) to save its passphrase in your Login keyring for unattended `git-auto-sync`.
+- **Registers Public Keys & Attempts Rekey:** Injects the ECDSA P-384 keys into `users` / `systems` and the Ed25519 keys into `agenix.users` / `agenix.systems` in `secrets/keys.nix` under the current hostname, then attempts `agenix --rekey` (printing fallback rekey instructions if this host is not yet authorized).
 
 ---
 
@@ -48,8 +56,8 @@ _(Or run `post-install --auth` / `-a` during initial setup; `-A` is shorthand fo
 This interactive flow handles:
 
 1. **Atuin Shell History Sync**: Checks login status and runs `atuin-auto-login` if `/run/agenix/atuin-credentials` is present (otherwise prints a reminder to rekey secrets). See the [Atuin Secret Setup](/nix-config/secrets/#4-atuin-shell-history-sync-setup-atuin-credentialsage) guide for instructions on registering or obtaining your 24-word encryption key.
-2. **GitHub CLI (`gh`)**: Authenticates via web session and uploads your public SSH key to your GitHub account.
-3. **GitLab CLI (`glab`)**: Authenticates via web session and uploads your public SSH key to your GitLab account (enabling git SSH push/pull access immediately).
+2. **GitHub CLI (`gh`)**: Authenticates via web session, uploads your primary ECDSA P-384 public SSH key (`~/.ssh/id_ecdsa.pub`) to your GitHub account, verifies SSH authentication with it, and automatically removes the current host's legacy `~/.ssh/id_ed25519.pub` key from GitHub.
+3. **GitLab CLI (`glab`)**: Authenticates via web session, uploads your primary ECDSA P-384 public SSH key (`~/.ssh/id_ecdsa.pub`) to your GitLab account (enabling git SSH push/pull access immediately), verifies SSH authentication with it, and automatically removes the current host's legacy `~/.ssh/id_ed25519.pub` key from GitLab.
 4. **NordVPN**: Triggers interactive login and configures `lan-discovery on` and `tray off`.
 
 ### Additional Manual Post-Onboarding Steps

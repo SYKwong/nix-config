@@ -1,6 +1,9 @@
 let
   keys = import ./keys.nix;
-  allKeys = (builtins.attrValues keys.users) ++ (builtins.attrValues keys.systems);
+  agenixKeys = keys.agenix or { };
+  allKeys =
+    (builtins.attrValues (agenixKeys.users or { }))
+    ++ (builtins.attrValues (agenixKeys.systems or { }));
 in
 {
   "smb-credentials.age".publicKeys = allKeys;

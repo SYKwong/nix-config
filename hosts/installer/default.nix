@@ -8,7 +8,13 @@
 
 let
   keys = import ../../secrets/keys.nix;
-  userPublicKeys = builtins.attrValues keys.users;
+  agenixKeys = keys.agenix or { };
+  isSshPublicKey =
+    key: lib.hasPrefix "ssh-" key || lib.hasPrefix "ecdsa-" key || lib.hasPrefix "sk-" key;
+  userPublicKeys = lib.unique (
+    (builtins.attrValues (keys.users or { }))
+    ++ (lib.filter isSshPublicKey (builtins.attrValues (agenixKeys.users or { })))
+  );
   installNixos = pkgs.callPackage ./install-nixos.nix { };
 in
 {

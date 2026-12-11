@@ -7,8 +7,16 @@
 
 let
   keys = import ../../secrets/keys.nix;
+  agenixKeys = keys.agenix or { };
   externalHosts = keys.externalHosts or { };
   otherMachines = [ ];
+
+  isSshPublicKey =
+    key: lib.hasPrefix "ssh-" key || lib.hasPrefix "ecdsa-" key || lib.hasPrefix "sk-" key;
+  legacySshUserKeys = lib.filter isSshPublicKey (builtins.attrValues (agenixKeys.users or { }));
+  legacySshSystemKeys = lib.filterAttrs (_: isSshPublicKey) (agenixKeys.systems or { });
+  # Prefer primary ECDSA P-384 host keys, falling back to legacy Ed25519 host keys until migrated
+  effectiveSystemKeys = legacySshSystemKeys // (keys.systems or { });
 
   getHostAliases =
     name: info:
@@ -47,7 +55,7 @@ let
       "${name}.local"
     ]
     ++ (lib.optionals (hosts ? ${name}) (getHostAliases name hosts.${name}));
-  }) keys.systems;
+  }) effectiveSystemKeys;
 
   sshJumpKnownHost = lib.optionalAttrs (externalHosts ? "ssh-jump") {
     "ssh-jump" = {
@@ -59,6 +67,17 @@ in
 {
   services.openssh = {
     enable = true;
+    hostKeys = [
+      {
+        path = "/etc/ssh/ssh_host_ecdsa_key";
+        type = "ecdsa";
+        bits = 384;
+      }
+      {
+        path = "/etc/ssh/ssh_host_ed25519_key";
+        type = "ed25519";
+      }
+    ];
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
@@ -70,8 +89,9 @@ in
     };
   };
 
-  users.users."${username}".openssh.authorizedKeys.keys =
-    builtins.attrValues keys.users ++ otherMachines;
+  users.users."${username}".openssh.authorizedKeys.keys = lib.unique (
+    (builtins.attrValues (keys.users or { })) ++ legacySshUserKeys ++ otherMachines
+  );
 
   programs.ssh = {
     extraConfig = hostConfigs + sshJumpHostConfig;
