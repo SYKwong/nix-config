@@ -100,7 +100,7 @@ pkgs.writeShellApplication {
     EOF
       encoded_probe_script=$(printf '%s' "$probe_script" | base64 -w 0)
 
-      ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
         "bash -c \"\$(printf '%s' '$encoded_probe_script' | base64 -d)\"" 2>/dev/null
     }
 
@@ -183,7 +183,7 @@ pkgs.writeShellApplication {
 
     probe_reboot_required() {
       local host="$1"
-      ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
         'if [ -f /var/run/reboot-required ]; then echo yes; else echo no; fi' 2>/dev/null
     }
 
@@ -247,7 +247,7 @@ pkgs.writeShellApplication {
     }
 
     fetch_running_docker_stacks() {
-      ssh -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker compose ls --format json' 2>/dev/null
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker compose ls --format json' 2>/dev/null
     }
 
     select_docker_stacks() {
@@ -329,7 +329,7 @@ pkgs.writeShellApplication {
       encoded_docker_script=$(printf '%s' "$remote_docker_script" | base64 -w 0)
 
       log_info "Updating Docker stack $stack_name ($DOCKER_HOST)..."
-      ssh -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" \
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" \
         "ENCODED_CONFIG_FILES='$encoded_config_files' bash -c \"\$(printf '%s' '$encoded_docker_script' | base64 -d)\""
     }
 
@@ -359,12 +359,12 @@ pkgs.writeShellApplication {
         return 0
       fi
 
-      while IFS=$'\t' read -r stack_name stack_status config_files; do
+      while IFS=$'\t' read -r -u 3 stack_name stack_status config_files; do
         [ -n "$stack_name" ] || continue
 
         if [ "$confirm_each_stack" = true ]; then
           printf "Update Docker stack %s (%s)? [y/N] " "$stack_name" "$stack_status"
-          IFS= read -r reply </dev/tty
+          IFS= read -r reply || reply=""
           case "$reply" in
             y|Y|yes|YES) ;;
             *)
@@ -380,11 +380,11 @@ pkgs.writeShellApplication {
           log_error "Failed to update Docker stack $stack_name."
           failed_stacks+=("$stack_name")
         fi
-      done <<<"$selected_rows"
+      done 3<<<"$selected_rows"
 
       if [ "$updated_any" = true ]; then
         log_info "Pruning dangling Docker images on $DOCKER_HOST..."
-        if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker image prune -f'; then
+        if ! ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker image prune -f'; then
           log_error "Failed to prune dangling Docker images on $DOCKER_HOST."
           failed_stacks+=("image-prune")
         fi
@@ -554,7 +554,7 @@ pkgs.writeShellApplication {
       log_info "$host: $upgradable_count package(s) to upgrade: $package_list"
       if [ "$confirm_each_host" = true ]; then
         printf "Run apt-get upgrade on %s? [y/N] " "$host"
-        IFS= read -r reply
+        IFS= read -r reply || reply=""
         case "$reply" in
           y|Y|yes|YES) ;;
           *)
