@@ -1,0 +1,418 @@
+{
+  pkgs,
+  logHelpers,
+  ...
+}:
+
+let
+  keys = import ../../secrets/keys.nix;
+  externalHosts = keys.externalHosts or { };
+  defaultAptHosts = pkgs.lib.filter (name: externalHosts ? ${name}) [
+    "docker"
+    "nas"
+    "proxmox"
+    "ssh-jump"
+    "unifi"
+  ];
+in
+pkgs.writeShellApplication {
+  name = "update-homelab";
+
+  runtimeInputs = [
+    pkgs.coreutils
+    pkgs.openssh
+  ];
+
+  text = ''
+    ${logHelpers}
+
+    DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultAptHosts})
+
+    print_usage() {
+      cat <<EOF
+    Usage: update-homelab [OPTIONS] [HOST...]
+
+    Check and apply safe in-place apt-get upgrades across Debian/Ubuntu homelab hosts over SSH.
+
+    Default behavior (no arguments):
+      Pre-checks each default host passwordlessly via 'apt-get -s upgrade'
+      (using the host's apt-daily cache), skips hosts with 0 actionable
+      upgrades (including phased/held-back packages), and only prompts for
+      sudo to run apt-get update, upgrade -y, and autoremove -y when packages
+      are ready to install.
+      - Prompts for sudo only on non-root hosts with pending installs
+      - Never runs dist-upgrade/full-upgrade (major upgrades remain manual)
+      - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
+      - Skips 'truenas' (managed via WebUI)
+
+    Default hosts: ''${DEFAULT_HOSTS[*]:-none}
+
+    Options:
+      -c,  --check        Read-only status check (pending updates and reboot flags; no sudo)
+      -i,  --interactive  Prompt [y/N] before requesting sudo and applying upgrades on each host
+      -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
+      -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
+      -h,  --help         Show this help message
+
+    Examples:
+      update-homelab --check                  # Inspect pending updates without changing anything
+      update-homelab                          # Update all default hosts (no prompts, no reboot)
+      update-homelab -i docker unifi          # Update specific hosts with per-host [y/N] prompt
+      update-homelab -r proxmox               # Reboot proxmox only (no apt updates)
+      update-homelab -ra                      # Reboot only hosts flagging /var/run/reboot-required
+    EOF
+    }
+
+    probe_host_status() {
+      local host="$1"
+      local probe_script
+      local encoded_probe_script
+
+      IFS= read -r -d "" probe_script <<'EOF' || true
+    set -o pipefail
+    reboot_needed="no"
+    [ -f /var/run/reboot-required ] && reboot_needed="yes"
+    LC_ALL=C apt-get -s upgrade 2>/dev/null | awk -v reboot_needed="$reboot_needed" '
+      /^Inst / {
+        count++
+        list = (list == "" ? $2 : list ", " $2)
+      }
+      /not upgraded\.$/ {
+        for (i = 1; i <= NF; i++) {
+          if ($i == "not" && $(i + 1) ~ /^upgraded/) {
+            held = $(i - 1) + 0
+          }
+        }
+      }
+      END {
+        printf "%d\t%d\t%s\t%s\n", count + 0, held + 0, reboot_needed, (list == "" ? "-" : list)
+      }
+    '
+    EOF
+      encoded_probe_script=$(printf '%s' "$probe_script" | base64 -w 0)
+
+      ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+        "bash -c \"\$(printf '%s' '$encoded_probe_script' | base64 -d)\"" 2>/dev/null
+    }
+
+    check_host_status() {
+      local host="$1"
+      local check_output
+      local upgradable_count
+      local held_count
+      local reboot_needed
+      local package_list
+
+      if ! check_output=$(probe_host_status "$host"); then
+        printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "-" "UNREACHABLE"
+        return 1
+      fi
+
+      IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list <<<"$check_output"
+
+      if [ "$reboot_needed" = "yes" ]; then
+        reboot_hosts+=("$host")
+      fi
+
+      printf "%-12s %-12s %-8s %-10s %s\n" "$host" "$upgradable_count" "$held_count" "$reboot_needed" "$package_list"
+    }
+
+    update_single_host() {
+      local host="$1"
+      local remote_update_script
+      local encoded_update_script
+
+      IFS= read -r -d "" remote_update_script <<'EOF' || true
+    set -euo pipefail
+
+    if [ "$(id -u)" -eq 0 ]; then
+      run_root() { "$@"; }
+    else
+      sudo -v
+      run_root() { sudo "$@"; }
+    fi
+
+    run_root apt-get -o DPkg::Lock::Timeout=60 update
+
+    if ! LC_ALL=C apt-get -s upgrade 2>/dev/null | grep -q '^Inst '; then
+      echo "Already up to date."
+      exit 0
+    fi
+
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get \
+      -o DPkg::Lock::Timeout=60 \
+      -o Dpkg::Options::=--force-confdef \
+      -o Dpkg::Options::=--force-confold \
+      upgrade -y
+
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get \
+      -o DPkg::Lock::Timeout=60 \
+      autoremove -y
+    EOF
+      encoded_update_script=$(printf '%s' "$remote_update_script" | base64 -w 0)
+
+      log_info "Updating $host..."
+      if ! ssh -t -o ConnectTimeout=5 "$host" \
+        "bash -c \"\$(printf '%s' '$encoded_update_script' | base64 -d)\""
+      then
+        return 1
+      fi
+    }
+
+    reboot_single_host() {
+      local host="$1"
+
+      log_info "Rebooting $host..."
+      if ! ssh -t -o ConnectTimeout=5 "$host" \
+        'if [ "$(id -u)" -eq 0 ]; then systemd-run --quiet --on-active=1s systemctl reboot; else sudo -v && sudo systemd-run --quiet --on-active=1s systemctl reboot; fi'
+      then
+        return 1
+      fi
+
+      log_success "Reboot scheduled on $host."
+    }
+
+    probe_reboot_required() {
+      local host="$1"
+      ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+        'if [ -f /var/run/reboot-required ]; then echo yes; else echo no; fi' 2>/dev/null
+    }
+
+    reboot_pending_hosts() {
+      local host
+      local reboot_status
+      local guest_reboot_hosts=()
+      local hypervisor_reboot_hosts=()
+      local ordered_reboot_hosts=()
+      local probe_failed_hosts=()
+      local reboot_failed_hosts=()
+
+      for host in "$@"; do
+        if [ "$host" = "truenas" ]; then
+          log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
+          continue
+        fi
+
+        if ! reboot_status=$(probe_reboot_required "$host"); then
+          log_error "Failed to check reboot status on $host."
+          probe_failed_hosts+=("$host")
+          continue
+        fi
+
+        if [ "$reboot_status" = "yes" ]; then
+          case "$host" in
+            proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
+            *) guest_reboot_hosts+=("$host") ;;
+          esac
+        fi
+      done
+
+      if [ "''${#guest_reboot_hosts[@]}" -gt 0 ]; then
+        ordered_reboot_hosts+=("''${guest_reboot_hosts[@]}")
+      fi
+      if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+        ordered_reboot_hosts+=("''${hypervisor_reboot_hosts[@]}")
+      fi
+
+      if [ "''${#ordered_reboot_hosts[@]}" -eq 0 ]; then
+        if [ "''${#probe_failed_hosts[@]}" -gt 0 ]; then
+          log_error "Failed hosts: ''${probe_failed_hosts[*]}"
+          return 1
+        fi
+        log_success "No hosts require a reboot."
+        return 0
+      fi
+
+      log_info "Hosts requiring reboot: ''${ordered_reboot_hosts[*]}"
+      for host in "''${ordered_reboot_hosts[@]}"; do
+        if ! reboot_single_host "$host"; then
+          log_error "Failed to reboot $host."
+          reboot_failed_hosts+=("$host")
+        fi
+      done
+
+      if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
+        log_error "Failed hosts: ''${probe_failed_hosts[*]} ''${reboot_failed_hosts[*]}"
+        return 1
+      fi
+    }
+
+    check_only=false
+    confirm_each_host=false
+    reboot_only=false
+    reboot_all_pending=false
+    target_hosts=()
+
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        -c|--check)
+          check_only=true
+          shift
+          ;;
+        -i|--interactive)
+          confirm_each_host=true
+          shift
+          ;;
+        -r|--reboot)
+          reboot_only=true
+          shift
+          ;;
+        -ra|--reboot-all)
+          reboot_all_pending=true
+          shift
+          ;;
+        -h|--help)
+          print_usage
+          exit 0
+          ;;
+        -*)
+          log_error "Unknown option: $1"
+          print_usage
+          exit 1
+          ;;
+        *)
+          target_hosts+=("$1")
+          shift
+          ;;
+      esac
+    done
+
+    if [ "$reboot_all_pending" = true ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_only" = true ] || [ "''${#target_hosts[@]}" -gt 0 ]; then
+        log_error "--reboot-all cannot be combined with other flags or host arguments."
+        exit 1
+      fi
+    fi
+
+    if [ "$reboot_only" = true ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_all_pending" = true ]; then
+        log_error "--reboot cannot be combined with other flags."
+        exit 1
+      fi
+
+      if [ "''${#target_hosts[@]}" -eq 0 ]; then
+        log_error "--reboot requires one or more explicit host names (e.g. update-homelab -r proxmox)."
+        exit 1
+      fi
+    fi
+
+    if [ "''${#target_hosts[@]}" -eq 0 ]; then
+      target_hosts=("''${DEFAULT_HOSTS[@]}")
+    fi
+
+    if [ "''${#target_hosts[@]}" -eq 0 ]; then
+      log_error "No target hosts configured or specified."
+      exit 1
+    fi
+
+    if [ "$reboot_all_pending" = true ]; then
+      reboot_pending_hosts "''${target_hosts[@]}"
+      exit $?
+    fi
+
+    failed_hosts=()
+    reboot_hosts=()
+
+    if [ "$check_only" = true ]; then
+      printf "%b%-12s %-12s %-8s %-10s %s%b\n" "$BOLD" "HOST" "UPGRADABLE" "HELD" "REBOOT" "DETAILS" "$RESET"
+    fi
+
+    for host in "''${target_hosts[@]}"; do
+      if [ "$host" = "truenas" ]; then
+        log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
+        continue
+      fi
+
+      if [ "$check_only" = true ]; then
+        if ! check_host_status "$host"; then
+          failed_hosts+=("$host")
+        fi
+        continue
+      fi
+
+      if [ "$reboot_only" = true ]; then
+        if ! reboot_single_host "$host"; then
+          log_error "Failed to reboot $host."
+          failed_hosts+=("$host")
+        fi
+        continue
+      fi
+
+      if ! probe_output=$(probe_host_status "$host"); then
+        log_error "Failed to inspect $host."
+        failed_hosts+=("$host")
+        continue
+      fi
+
+      IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list <<<"$probe_output"
+      if [ "$upgradable_count" -eq 0 ]; then
+        if [ "$held_count" -gt 0 ]; then
+          log_info "$host: Already up to date ($held_count phased/held back)."
+        else
+          log_info "$host: Already up to date."
+        fi
+        if [ "$reboot_needed" = "yes" ]; then
+          reboot_hosts+=("$host")
+        fi
+        continue
+      fi
+
+      log_info "$host: $upgradable_count package(s) to upgrade: $package_list"
+      if [ "$confirm_each_host" = true ]; then
+        printf "Run apt-get upgrade on %s? [y/N] " "$host"
+        IFS= read -r reply
+        case "$reply" in
+          y|Y|yes|YES) ;;
+          *)
+            log_info "Skipped $host."
+            if [ "$reboot_needed" = "yes" ]; then
+              reboot_hosts+=("$host")
+            fi
+            continue
+            ;;
+        esac
+      fi
+
+      if ! update_single_host "$host"; then
+        log_error "Failed to update $host."
+        failed_hosts+=("$host")
+        continue
+      fi
+
+      if [ "$(probe_reboot_required "$host" || true)" = "yes" ]; then
+        reboot_hosts+=("$host")
+      fi
+    done
+
+    if [ "$check_only" = true ]; then
+      if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+        echo ""
+        log_warn "Pending reboot required on: ''${reboot_hosts[*]} (run 'update-homelab -r <host>' or 'update-homelab -ra' when ready)."
+      fi
+      [ "''${#failed_hosts[@]}" -eq 0 ]
+      exit $?
+    fi
+
+    if [ "$reboot_only" = true ]; then
+      if [ "''${#failed_hosts[@]}" -gt 0 ]; then
+        log_error "Failed to reboot: ''${failed_hosts[*]}"
+        exit 1
+      fi
+      exit 0
+    fi
+
+    echo ""
+    if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+      log_warn "Pending reboot required on: ''${reboot_hosts[*]} (run 'update-homelab -r <host>' or 'update-homelab -ra' when ready)."
+    else
+      log_success "No hosts require a reboot."
+    fi
+
+    if [ "''${#failed_hosts[@]}" -gt 0 ]; then
+      log_error "Failed hosts: ''${failed_hosts[*]}"
+      exit 1
+    fi
+
+    log_success "Homelab update complete."
+  '';
+}
