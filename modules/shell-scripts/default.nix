@@ -39,6 +39,50 @@ let
     }
   '';
 
+  noctaliaGitSyncRefreshHelper = ''
+    refresh_noctalia_git_sync() {
+      local noctalia_bin="/etc/profiles/per-user/${username}/bin/noctalia"
+      [ -x "$noctalia_bin" ] || return 0
+
+      local user_uid
+      user_uid=$(id -u "${username}" 2>/dev/null || true)
+      [ -n "$user_uid" ] || return 0
+
+      local runtime_dir="/run/user/$user_uid"
+      local sock_path
+      local sock_name
+      local wayland_display
+      local dispatched=false
+
+      for sock_path in "$runtime_dir"/noctalia-*.sock; do
+        [ -S "$sock_path" ] || continue
+        sock_name=$(basename "$sock_path")
+        case "$sock_name" in
+          noctalia-dmenu-*) continue ;;
+        esac
+        wayland_display="''${sock_name#noctalia-}"
+        wayland_display="''${wayland_display%.sock}"
+        [ -n "$wayland_display" ] || continue
+
+        if [ "''${EUID}" -eq 0 ]; then
+          sudo -u "${username}" \
+            XDG_RUNTIME_DIR="$runtime_dir" \
+            WAYLAND_DISPLAY="$wayland_display" \
+            "$noctalia_bin" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+        else
+          XDG_RUNTIME_DIR="$runtime_dir" \
+            WAYLAND_DISPLAY="$wayland_display" \
+            "$noctalia_bin" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+        fi
+        dispatched=true
+      done
+
+      if [ "$dispatched" = false ] && [ "''${EUID}" -ne 0 ] && [ -n "''${WAYLAND_DISPLAY:-}" ]; then
+        "$noctalia_bin" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+      fi
+    }
+  '';
+
   bwrapMaskSecrets = ''
     for secret_dir in \
       "$HOME/.ssh" \
@@ -111,6 +155,7 @@ let
       username
       config_path
       logHelpers
+      noctaliaGitSyncRefreshHelper
       bwrapMaskSecrets
       mkSafeNodeSandbox
       ;

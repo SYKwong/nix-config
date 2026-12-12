@@ -1,8 +1,8 @@
 {
   pkgs,
-  username,
   config_path,
   logHelpers,
+  noctaliaGitSyncRefreshHelper,
   ...
 }:
 
@@ -16,18 +16,36 @@ pkgs.writeShellApplication {
 
   text = ''
     ${logHelpers}
+    ${noctaliaGitSyncRefreshHelper}
     REPO="${config_path}"
     cd "$REPO"
 
-    STARTING_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    STARTING_BRANCH=$(git symbolic-ref --quiet --short HEAD || true)
+    STARTING_HASH=$(git rev-parse --verify HEAD)
     STASHED=false
+    REFRESH_GIT_SYNC=false
     INTENT_TO_ADD_FILES=()
 
     cleanup() {
       local exit_code=$?
-      if [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)" != "$STARTING_BRANCH" ]; then
-        log_info "Returning to branch $STARTING_BRANCH..."
-        git switch "$STARTING_BRANCH" || true
+      local current_branch
+      local current_hash
+      local restored_branch=false
+
+      current_branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+      if [ -n "$STARTING_BRANCH" ]; then
+        if [ "$current_branch" != "$STARTING_BRANCH" ]; then
+          log_info "Returning to branch $STARTING_BRANCH..."
+          git switch "$STARTING_BRANCH" || true
+          restored_branch=true
+        fi
+      else
+        current_hash=$(git rev-parse --verify HEAD 2>/dev/null || true)
+        if [ -n "$current_branch" ] || [ "$current_hash" != "$STARTING_HASH" ]; then
+          log_info "Returning to detached HEAD ($STARTING_HASH)..."
+          git switch --detach "$STARTING_HASH" || true
+          restored_branch=true
+        fi
       fi
 
       if [ "$STASHED" = true ]; then
@@ -37,6 +55,10 @@ pkgs.writeShellApplication {
 
       if [ "''${#INTENT_TO_ADD_FILES[@]}" -gt 0 ]; then
         git add -N -- "''${INTENT_TO_ADD_FILES[@]}" || true
+      fi
+
+      if [ "$REFRESH_GIT_SYNC" = true ] || [ "$restored_branch" = true ]; then
+        refresh_noctalia_git_sync
       fi
 
       if [ "$exit_code" -ne 0 ]; then
@@ -78,11 +100,12 @@ pkgs.writeShellApplication {
     AFTER_HASH=$(git rev-parse main)
     if [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
       log_info "Already up to date ($AFTER_HASH); skipping rebuild."
-      "/etc/profiles/per-user/${username}/bin/noctalia" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+      REFRESH_GIT_SYNC=true
       exit 0
     fi
 
     log_info "Running NixOS rebuild..."
     sudo /run/current-system/sw/bin/rebuild
+    REFRESH_GIT_SYNC=true
   '';
 }

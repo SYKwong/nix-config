@@ -3,6 +3,7 @@
   username,
   config_path,
   logHelpers,
+  noctaliaGitSyncRefreshHelper,
   rebuild,
   ...
 }:
@@ -20,6 +21,7 @@ pkgs.writeShellApplication {
 
   text = ''
     ${logHelpers}
+    ${noctaliaGitSyncRefreshHelper}
     if [ "''${EUID}" -eq 0 ]; then
       log_error "Please run update-wallpaper as your regular user (not with sudo)."
       exit 1
@@ -222,7 +224,7 @@ pkgs.writeShellApplication {
 
       git -C "$repo_dir" branch -D "$update_branch" >/dev/null 2>&1 || true
       git -C "$repo_dir" update-ref -d "refs/remotes/origin/''${update_branch}" >/dev/null 2>&1 || true
-      "/etc/profiles/per-user/${username}/bin/noctalia" msg plugin local/git_sync:git_sync all refresh >/dev/null 2>&1 || true
+      refresh_noctalia_git_sync
       log_success "Local main fast-forwarded and temporary branch ''${update_branch} cleaned up."
       return 0
     }
