@@ -103,7 +103,7 @@ git push origin main
 ### What `adopt.sh` Automates
 
 1. **Purges Inaccessible Secrets**: Removes all `secrets/*.age`, empties `modules/secrets/default.nix` (`age.secrets = { };`), and resets `secrets/keys.nix` and `secrets/secrets.nix`, preventing Agenix evaluation errors.
-2. **Removes Private Network Shares**: Deletes personal SMB NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/desktop` and `modules/profiles/laptop`.
+2. **Removes Private Network Shares**: Deletes personal SMB/NFS NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/desktop` and `modules/profiles/laptop`.
 3. **Sanitizes Git Config**: Strips the author's forge-specific Git email includes from `home/cli/git.nix`.
 4. **Substitutes Private Wallpapers**: Replaces the private wallpaper repository input in `flake.nix` with the public repository (`Wallpaper.git`) and runs `nix flake lock --update-input wallpapers` if `nix` is installed locally (otherwise run it once Nix is available).
 5. **Scaffolds Target Host**: Removes existing host directories and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a valid `{ }` stub `hardware-configuration.nix`.

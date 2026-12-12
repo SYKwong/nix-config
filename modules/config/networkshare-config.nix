@@ -4,21 +4,31 @@
 }:
 
 let
-  mountPath = "/home/${username}/data";
-  nasAddress = "192.168.50.32";
-  shareName = "data";
-in
-{
-  inherit
-    mountPath
-    nasAddress
-    shareName
-    ;
+  cifsShare = {
+    name = "cifs-data";
+    mountPath = "/home/${username}/data";
+    address = "192.168.50.32";
+    port = 445;
+    shareName = "data";
+  };
+
+  nfsShare = {
+    name = "nfs-nas";
+    mountPath = "/mnt/nas";
+    address = "192.168.51.10";
+    port = 2049;
+    device = "192.168.51.10:/mnt/NAS/network-share";
+  };
+
+  shares = [
+    cifsShare
+    nfsShare
+  ];
 
   mkCifsFileSystem = extraOptions: {
-    ${mountPath} = {
+    ${cifsShare.mountPath} = {
       fsType = "cifs";
-      device = "//${nasAddress}/${shareName}";
+      device = "//${cifsShare.address}/${cifsShare.shareName}";
 
       options = [
         "credentials=${config.age.secrets.smb-credentials.path}"
@@ -37,4 +47,33 @@ in
       ++ extraOptions;
     };
   };
+
+  mkNfsFileSystem = extraOptions: {
+    ${nfsShare.mountPath} = {
+      fsType = "nfs4";
+      inherit (nfsShare) device;
+
+      options = [
+        "vers=4.2"
+        "_netdev"
+        "noatime"
+        "soft"
+        "timeo=100"
+        "retrans=2"
+        "x-systemd.mount-timeout=10s"
+      ]
+      ++ extraOptions;
+    };
+  };
+in
+{
+  inherit
+    cifsShare
+    nfsShare
+    shares
+    mkCifsFileSystem
+    mkNfsFileSystem
+    ;
+
+  mkFileSystems = extraOptions: (mkCifsFileSystem extraOptions) // (mkNfsFileSystem extraOptions);
 }

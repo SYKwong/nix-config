@@ -12,9 +12,9 @@ in
 
 ## File Map
 
-| File                                                   | Exports & Purpose                                                                                                                                          |
-| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ mountPath, nasAddress, shareName, mkCifsFileSystem }` for NAS/CIFS mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
+| File                                                   | Exports & Purpose                                                                                                                                                                                                   |
+| :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ cifsShare, nfsShare, shares, mkCifsFileSystem, mkNfsFileSystem, mkFileSystems }` for CIFS (`~/data`) and NFSv4 (`/mnt/nas`) mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
 
 ---
 

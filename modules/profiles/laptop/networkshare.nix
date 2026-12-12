@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   username,
   ...
@@ -9,10 +10,21 @@ let
   networkShare = import ../../config/networkshare-config.nix {
     inherit config username;
   };
-  inherit (networkShare) mountPath nasAddress;
 
-  checkNas = pkgs.writeShellApplication {
-    name = "check-nas-cifs";
+  shareChecks = lib.concatMapStringsSep "\n" (
+    share:
+    "sync_network_share ${
+      lib.escapeShellArgs [
+        share.name
+        share.address
+        (toString share.port)
+        share.mountPath
+      ]
+    }"
+  ) networkShare.shares;
+
+  checkNasShares = pkgs.writeShellApplication {
+    name = "check-nas-shares";
 
     runtimeInputs = [
       pkgs.netcat
@@ -21,43 +33,55 @@ let
     ];
 
     text = ''
-      NAS="${nasAddress}"
-      MOUNT="${mountPath}"
+      sync_network_share() {
+        local share_name="$1"
+        local server_address="$2"
+        local server_port="$3"
+        local mount_path="$4"
+        local mount_unit
 
-      MOUNT_UNIT="$(systemd-escape --path --suffix=mount "$MOUNT")"
+        mount_unit="$(systemd-escape --path --suffix=mount "$mount_path")"
 
-      if nc -z -w 1 "$NAS" 445 >/dev/null 2>&1; then
-        if ! systemctl is-active --quiet "$MOUNT_UNIT"; then
-          echo "SMB server $NAS:445 is reachable; mounting $MOUNT"
-          systemctl start "$MOUNT_UNIT"
+        if nc -z -w 1 "$server_address" "$server_port" >/dev/null 2>&1; then
+          if ! systemctl is-active --quiet "$mount_unit"; then
+            echo "$share_name ($server_address:$server_port) is reachable; mounting $mount_path"
+            systemctl start "$mount_unit" || true
+          fi
+          return 0
         fi
 
-        exit 0
-      fi
+        echo "$share_name ($server_address:$server_port) is unreachable"
 
-      echo "SMB server $NAS:445 is unreachable"
+        if systemctl is-active --quiet "$mount_unit"; then
+          echo "$share_name unreachable; lazy-unmounting $mount_path"
+          umount -l "$mount_path" || true
+        fi
+      }
 
-      if systemctl is-active --quiet "$MOUNT_UNIT"; then
-        echo "NAS unreachable; lazy-unmounting $MOUNT"
-        umount -l "$MOUNT"
-      fi
+      ${shareChecks}
     '';
   };
 in
 {
-  fileSystems = networkShare.mkCifsFileSystem [ "noauto" ];
+  boot.supportedFilesystems = [ "nfs" ];
 
-  systemd.services.check-nas-cifs = {
-    description = "Check CIFS NAS reachability";
+  systemd.tmpfiles.rules = [
+    "d ${networkShare.nfsShare.mountPath} 0755 root root -"
+  ];
+
+  fileSystems = networkShare.mkFileSystems [ "noauto" ];
+
+  systemd.services.check-nas-shares = {
+    description = "Check NAS share reachability";
 
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${checkNas}/bin/check-nas-cifs";
+      ExecStart = "${checkNasShares}/bin/check-nas-shares";
     };
   };
 
-  systemd.timers.check-nas-cifs = {
-    description = "Periodically check CIFS NAS reachability";
+  systemd.timers.check-nas-shares = {
+    description = "Periodically check NAS share reachability";
 
     wantedBy = [ "timers.target" ];
 
@@ -70,10 +94,10 @@ in
 
   networking.networkmanager.dispatcherScripts = [
     {
-      source = pkgs.writeShellScript "check-nas-cifs-dispatcher" ''
+      source = pkgs.writeShellScript "check-nas-shares-dispatcher" ''
         case "$2" in
           up|down|dhcp4-change|dhcp6-change)
-            ${pkgs.systemd}/bin/systemctl start check-nas-cifs.service
+            ${pkgs.systemd}/bin/systemctl start check-nas-shares.service
             ;;
         esac
       '';
