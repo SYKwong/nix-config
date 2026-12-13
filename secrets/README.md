@@ -23,7 +23,6 @@ secrets/
 
 | Secret File             | Decrypted Path                  | Scope & Purpose                                                                                                         |
 | :---------------------- | :------------------------------ | :---------------------------------------------------------------------------------------------------------------------- |
-| `smb-credentials.age`   | `/run/agenix/smb-credentials`   | Fleet-wide (`modules/secrets/default.nix`) — NAS `mount.cifs` credentials                                               |
 | `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                |
 | `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                 |
 | `ssh-jump-fw16.age`     | `/run/agenix/ssh-jump-fw16`     | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`) |

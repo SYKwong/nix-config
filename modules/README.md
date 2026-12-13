@@ -50,8 +50,8 @@ System modules are integrated into machine closures via [`outputs.nix`](../outpu
     username = "<user>";
     extraModules = [
       # Choose the form-factor profile matching the host (mutually exclusive):
-      ./modules/profiles/laptop     # Clamshell power management & dynamic CIFS/NFS
-      # ./modules/profiles/desktop  # Workstation networking & static CIFS/NFS
+      ./modules/profiles/laptop     # Clamshell power management & dynamic NFSv4
+      # ./modules/profiles/desktop  # Workstation networking & static NFSv4
     ];
   };
   ```

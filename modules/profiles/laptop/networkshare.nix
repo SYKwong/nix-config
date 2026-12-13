@@ -1,14 +1,12 @@
 {
-  config,
   lib,
   pkgs,
-  username,
   ...
 }:
 
 let
   networkShare = import ../../config/networkshare-config.nix {
-    inherit config username;
+    inherit lib;
   };
 
   shareChecks = lib.concatMapStringsSep "\n" (
@@ -65,9 +63,7 @@ in
 {
   boot.supportedFilesystems = [ "nfs" ];
 
-  systemd.tmpfiles.rules = [
-    "d ${networkShare.nfsShare.mountPath} 0755 root root -"
-  ];
+  systemd.tmpfiles.rules = networkShare.tmpfilesRules;
 
   fileSystems = networkShare.mkFileSystems [ "noauto" ];
 

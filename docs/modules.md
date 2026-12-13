@@ -29,7 +29,7 @@ The `modules/` directory contains modular, reusable **NixOS system-level** confi
 | **`config/`**           | `modules/config/`           | Pure Nix helper functions (not standalone NixOS modules) invoked directly by other modules (e.g. `networkshare-config.nix`).                                                                                                                                                                                                                       |
 
 > [!IMPORTANT]
-> **`modules/config/` Usage**: Files under `modules/config/` are pure Nix helper functions (e.g. `import ../../config/networkshare-config.nix { inherit config username; }`), **not** NixOS modules. Do **not** add them to a host's `extraModules` or `imports` list.
+> **`modules/config/` Usage**: Files under `modules/config/` are pure Nix helper functions (e.g. `import ../../config/networkshare-config.nix { inherit lib; }`), **not** NixOS modules. Do **not** add them to a host's `extraModules` or `imports` list.
 
 ---
 

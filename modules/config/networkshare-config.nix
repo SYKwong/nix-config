@@ -1,57 +1,31 @@
-{
-  config,
-  username,
-}:
+{ lib }:
 
 let
-  cifsShare = {
-    name = "cifs-data";
-    mountPath = "/home/${username}/data";
-    address = "192.168.50.32";
-    port = 445;
-    shareName = "data";
-  };
-
-  nfsShare = {
-    name = "nfs-nas";
-    mountPath = "/mnt/nas";
-    address = "192.168.51.10";
-    port = 2049;
-    device = "192.168.51.10:/mnt/NAS/network-share";
-  };
+  truenasAddress = "192.168.51.10";
+  nfsPort = 2049;
 
   shares = [
-    cifsShare
-    nfsShare
+    {
+      name = "nfs-nas";
+      mountPath = "/mnt/nas";
+      address = truenasAddress;
+      port = nfsPort;
+      device = "${truenasAddress}:/mnt/NAS/network-share";
+    }
+    {
+      name = "nfs-media";
+      mountPath = "/mnt/media";
+      address = truenasAddress;
+      port = nfsPort;
+      device = "${truenasAddress}:/mnt/NAS/media";
+    }
   ];
 
-  mkCifsFileSystem = extraOptions: {
-    ${cifsShare.mountPath} = {
-      fsType = "cifs";
-      device = "//${cifsShare.address}/${cifsShare.shareName}";
-
-      options = [
-        "credentials=${config.age.secrets.smb-credentials.path}"
-
-        "vers=3.0"
-        "noperm"
-        "_netdev"
-
-        "uid=${username}"
-        "gid=users"
-        "file_mode=0664"
-        "dir_mode=0775"
-
-        "x-systemd.mount-timeout=10s"
-      ]
-      ++ extraOptions;
-    };
-  };
-
-  mkNfsFileSystem = extraOptions: {
-    ${nfsShare.mountPath} = {
+  mkNfsFileSystem = extraOptions: share: {
+    name = share.mountPath;
+    value = {
       fsType = "nfs4";
-      inherit (nfsShare) device;
+      inherit (share) device;
 
       options = [
         "vers=4.2"
@@ -65,15 +39,15 @@ let
       ++ extraOptions;
     };
   };
+
+  mkFileSystems = extraOptions: lib.listToAttrs (map (mkNfsFileSystem extraOptions) shares);
+
+  tmpfilesRules = map (share: "d ${share.mountPath} 0755 root root -") shares;
 in
 {
   inherit
-    cifsShare
-    nfsShare
     shares
-    mkCifsFileSystem
-    mkNfsFileSystem
+    mkFileSystems
+    tmpfilesRules
     ;
-
-  mkFileSystems = extraOptions: (mkCifsFileSystem extraOptions) // (mkNfsFileSystem extraOptions);
 }

@@ -4,7 +4,7 @@ This directory contains pure Nix helper functions shared across multiple NixOS m
 
 ```nix
 let
-  networkshareConfig = import ../../config/networkshare-config.nix { inherit config username; };
+  networkshareConfig = import ../../config/networkshare-config.nix { inherit lib; };
 in
 ```
 
@@ -12,9 +12,9 @@ in
 
 ## File Map
 
-| File                                                   | Exports & Purpose                                                                                                                                                                                                   |
-| :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ cifsShare, nfsShare, shares, mkCifsFileSystem, mkNfsFileSystem, mkFileSystems }` for CIFS (`~/data`) and NFSv4 (`/mnt/nas`) mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
+| File                                                   | Exports & Purpose                                                                                                                                                            |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ shares, mkFileSystems, tmpfilesRules }` for TrueNAS NFSv4 (`/mnt/nas`, `/mnt/media`) mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
 
 ---
 
