@@ -86,17 +86,6 @@ let
     inherit src;
 
     postPatch = ''
-      substituteInPlace src/nadare/core/graphics.py \
-        --replace-fail \
-          'return shutil.which("vulkaninfo", path=_VULKANINFO_PATH)' \
-          'return shutil.which("vulkaninfo") or shutil.which("vulkaninfo", path=_VULKANINFO_PATH)' \
-        --replace-fail \
-          '"/usr/share/vulkan/icd.d",' \
-          '"/run/opengl-driver/share/vulkan/icd.d", "/usr/share/vulkan/icd.d",'
-
-      substituteInPlace src/nadare/core/gamesandbox.py src/nadare/core/userns.py \
-        --replace-fail '"/bin/true"' '"${pkgs.coreutils}/bin/true"'
-
       substituteInPlace src/nadare/__main__.py \
         --replace-fail '    return run_cli(argv)' ${lib.escapeShellArg defaultGuiEntrypoint}
     '';
