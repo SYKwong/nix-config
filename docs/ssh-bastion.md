@@ -12,10 +12,10 @@ This guide documents the **`ssh-jump`** bastion VM setup used to reach `mini-pc-
 ```mermaid
 flowchart LR
   FW16_WAN["framework16 (WAN)"] -->|"<name>.duckdns.org:<custom-wan-port>"| UNIFI_PF["UniFi WAN Port Forward (TCP)"]
-  UNIFI_PF -->|"Forward :22 (server VLAN)"| BASTION["ssh-jump (192.168.50.217)"]
-  BASTION -->|"UniFi Allow: TCP :22 only"| K8["mini-pc-k8 (main VLAN, 192.168.1.172)"]
-  BASTION -.->|"UniFi Block: all other main traffic"| MAIN["main VLAN (192.168.1.0/24)"]
-  LAN_CLIENTS["framework16 / mini-pc-k8 (192.168.1.0/24)"] -->|"LAN SSH (full admin shell)"| BASTION
+  UNIFI_PF -->|"Forward :22 (server VLAN)"| BASTION["ssh-jump (server VLAN)"]
+  BASTION -->|"UniFi Allow: TCP :22 only"| K8["mini-pc-k8 (main VLAN)"]
+  BASTION -.->|"UniFi Block: all other main traffic"| MAIN["main VLAN (all other hosts)"]
+  LAN_CLIENTS["framework16 / mini-pc-k8 (main VLAN)"] -->|"LAN SSH (full admin shell)"| BASTION
 ```
 
 ### Design Rationale
@@ -50,7 +50,7 @@ Create a minimal **Debian** VM on Proxmox using the latest `debian-*-amd64-netin
    - **Hostname:** `ssh-jump`
    - **Primary user:** `ssh-jump`
    - **Software selection (`tasksel`):** Uncheck desktop environments and keep **only** `SSH server` and `standard system utilities`.
-2. Assign `ssh-jump` a **Fixed IP** (`192.168.50.217`) on the `server` VLAN in UniFi, then reboot or renew DHCP.
+2. Assign `ssh-jump` a **Fixed IP** (`<bastion-ip>`) on the `server` VLAN in UniFi and add a local DNS `Host (A)` record for `ssh-jump.home.arpa`, then reboot or renew DHCP.
 3. Debian skips `sudo` when a root password is set during install. Open the Proxmox **Console**, switch to root, and install `sudo`, `qemu-guest-agent`, and automatic security updates:
    ```bash
    su -
@@ -74,12 +74,12 @@ Push both keys from `mini-pc-k8` (Fish shell):
 ```fish
 printf '%s\n' \
   '<framework16-pubkey> framework16' \
-  'from="192.168.1.0/24" <mini-pc-k8-pubkey> mini-pc-k8' \
-  | ssh ssh-jump@192.168.50.217 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat > ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+  'from="<main-vlan-cidr>" <mini-pc-k8-pubkey> mini-pc-k8' \
+  | ssh ssh-jump@ssh-jump.home.arpa 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat > ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
 ```
 
-- `framework16`: Allowed from both LAN (`192.168.1.0/24`) and WAN; WAN sessions are locked down by `sshd_config`.
-- `mini-pc-k8`: Restricted to `192.168.1.0/24` LAN only for bastion maintenance.
+- `framework16`: Allowed from both LAN (`<main-vlan-cidr>`) and WAN; WAN sessions are locked down by `sshd_config`.
+- `mini-pc-k8`: Restricted to `<main-vlan-cidr>` LAN only for bastion maintenance.
 
 ### Host Key (ECDSA P-384)
 
@@ -114,10 +114,10 @@ MaxAuthTries 3
 LoginGraceTime 20
 LogLevel VERBOSE
 
-Match Address *,!192.168.1.0/24
+Match Address *,!<main-vlan-cidr>
     PermitTTY no
     ForceCommand /usr/sbin/nologin
-    PermitOpen 192.168.1.172:22
+    PermitOpen mini-pc-k8.home.arpa:22
 Match All
 EOF
 
@@ -127,11 +127,11 @@ sudo sshd -t && sudo systemctl reload ssh
 Validate the compiled configuration against both simulated WAN and LAN client addresses:
 
 ```bash
-# Simulated WAN IP -> expect: permittty no, forcecommand /usr/sbin/nologin, permitopen 192.168.1.172:22
-sudo sshd -T -C user=ssh-jump,addr=187.14.90.123,host=external | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
+# Simulated WAN IP -> expect: permittty no, forcecommand /usr/sbin/nologin, permitopen mini-pc-k8.home.arpa:22
+sudo sshd -T -C user=ssh-jump,addr=203.0.113.10,host=external | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
 
 # Simulated LAN IP -> expect: permittty yes, forcecommand none, permitopen any
-sudo sshd -T -C user=ssh-jump,addr=192.168.1.172,host=lan | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
+sudo sshd -T -C user=ssh-jump,addr=<desktop-ip>,host=lan | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
 ```
 
 ---
@@ -147,7 +147,7 @@ Under **Settings -> Policy Engine / Routing -> Port Forwarding**:
 | **Interface**    | `WAN`                                                                                                    |
 | **From**         | `Any`                                                                                                    |
 | **Port**         | `<custom-wan-port>` (random 5-digit port in `20000-60000`, not `22` or common alt-SSH ports like `2222`) |
-| **Forward IP**   | `192.168.50.217`                                                                                         |
+| **Forward IP**   | `<bastion-ip>`                                                                                           |
 | **Forward Port** | `22`                                                                                                     |
 | **Protocol**     | `TCP`                                                                                                    |
 
@@ -157,17 +157,17 @@ Isolate `ssh-jump` so even a worst-case bastion compromise can only initiate TCP
 
 1. **Policy 1 (Allow target SSH — ordered above Policy 2):**
    - **Action:** `Allow` (check **Auto Allow Return Traffic**)
-   - **Source:** `server` zone -> **IP** `192.168.50.217`, Port `Any`
-   - **Destination:** `main` zone -> **IP** `192.168.1.172`, Port **Specific -> `22`**
+   - **Source:** `server` zone -> **IP** `<bastion-ip>`, Port `Any`
+   - **Destination:** `main` zone -> **IP** `<desktop-ip>`, Port **Specific -> `22`**
    - **Protocol:** `TCP`
 2. **Policy 2 (Block rest of `main` — ordered below Policy 1):**
    - **Action:** `Block`
-   - **Source:** `server` zone -> **IP** `192.168.50.217`, Port `Any`
-   - **Destination:** `main` zone -> **Network** `main` (`192.168.1.0/24`), Port `Any`
+   - **Source:** `server` zone -> **IP** `<bastion-ip>`, Port `Any`
+   - **Destination:** `main` zone -> **Network** `main` (`<main-vlan-cidr>`), Port `Any`
    - **Protocol:** `All`
    - **Connection State:** Set to Manual and check **`New`** only (leave **`Established`** and **`Related`** unchecked so LAN SSH sessions initiated from `main` still receive replies)
 3. **Policy 3 (Optional Gateway hardening):**
-   - **Action:** `Block` from **IP** `192.168.50.217` -> `Gateway` zone ports `22, 80, 443` (`TCP`), leaving DNS (`53`) and DHCP (`67`) allowed.
+   - **Action:** `Block` from **IP** `<bastion-ip>` -> `Gateway` zone ports `22, 80, 443` (`TCP`), leaving DNS (`53`) and DHCP (`67`) allowed.
 
 > [!TIP]
 > If you expose public web services globally behind **Cloudflare orange-cloud proxy**, avoid global US-only **Region Blocking** in UniFi (which can drop international visitors or non-US Cloudflare PoPs). Instead, restrict your WAN `443` port forward's **From** field to [Cloudflare's IPv4 ranges](https://www.cloudflare.com/ips-v4) so direct-to-IP internet scanners are dropped at the gateway.
@@ -180,7 +180,7 @@ Fleet SSH integration lives declaratively across four files:
 
 - **`secrets/keys.nix`**: Stores `ssh-jump`'s host key under `externalHosts."ssh-jump"` (separate from `agenix` so `secrets/secrets.nix`'s `allKeys` never encrypts secrets to the bastion).
 - **`modules/core/ssh.nix`**:
-  - Adds `Host ssh-jump` (`192.168.50.217`, `User ssh-jump`, `HostKeyAlias ssh-jump`) alongside the other homelab `keys.externalHosts` entries to `programs.ssh.extraConfig` and pins their host keys in `programs.ssh.knownHosts` (guarded via `keys.externalHosts or { }` for clean `./adopt.sh` compatibility).
+  - Adds `Host ssh-jump` (`ssh-jump.home.arpa`, `User ssh-jump`, `HostKeyAlias ssh-jump`) alongside the other homelab `keys.externalHosts` entries to `programs.ssh.extraConfig` and pins their host keys in `programs.ssh.knownHosts` (guarded via `keys.externalHosts or { }` for clean `./adopt.sh` compatibility).
   - Configures `services.openssh.hostKeys` (384-bit ECDSA and legacy Ed25519 for agenix/fallback), merges primary ECDSA P-384 keys (`keys.users` / `keys.systems`) with legacy Ed25519 keys (`keys.agenix`), and hardens `services.openssh.settings` on all NixOS hosts (`AuthenticationMethods = "publickey"`, `PermitRootLogin = "no"`, `AllowUsers = [ username ]`, `MaxAuthTries = 3`, `LoginGraceTime = 20`).
 - **`hosts/framework16/config.nix`**: Decrypts `secrets/ssh-jump-fw16.age` to `/run/agenix/ssh-jump-fw16` (`owner = username; group = "users"; mode = "0400";`) and prepends `Include /run/agenix/ssh-jump-fw16` with `lib.mkBefore` so `jump-home` and `k8-wan` sit outside preceding `Host` blocks.
 - **`secrets/ssh-jump-fw16.age`**: Stores `Host jump-home` (`<name>.duckdns.org:<custom-wan-port>`) and `Host k8-wan` (`ProxyJump jump-home`); see [Secret Management with Agenix](/nix-config/secrets/#5-wan-ssh-bastion-config-ssh-jump-fw16age) for the exact template.
@@ -201,17 +201,17 @@ ssh k8-wan
 
 ### 1. UniFi Inter-VLAN Containment (from `mini-pc-k8`)
 
-Test against `192.168.1.172` (an endpoint inside `main`, since `192.168.1.1` evaluates against UniFi's `Gateway` zone):
+Test against `mini-pc-k8.home.arpa` (an endpoint inside `main`, since `<gateway-ip>` evaluates against UniFi's `Gateway` zone):
 
 ```fish
 # 1. Return traffic works (expect: ssh-jump)
 ssh ssh-jump 'hostname'
 
 # 2. Bastion -> mini-pc-k8:22 is permitted (expect: ALLOWED)
-ssh ssh-jump 'timeout 2 bash -c "</dev/tcp/192.168.1.172/22" && echo ALLOWED || echo "BLOCKED/FAIL ($?)"'
+ssh ssh-jump 'timeout 2 bash -c "</dev/tcp/mini-pc-k8.home.arpa/22" && echo ALLOWED || echo "BLOCKED/FAIL ($?)"'
 
 # 3. Bastion -> other ports on main is silently dropped (expect: DROPPED (exit=124))
-ssh ssh-jump 'timeout 2 bash -c "</dev/tcp/192.168.1.172/80" 2>/dev/null; rc=$?; [ $rc -eq 124 ] && echo "DROPPED (exit=124)" || echo "NOT BLOCKED (exit=$rc)"'
+ssh ssh-jump 'timeout 2 bash -c "</dev/tcp/mini-pc-k8.home.arpa/80" 2>/dev/null; rc=$?; [ $rc -eq 124 ] && echo "DROPPED (exit=124)" || echo "NOT BLOCKED (exit=$rc)"'
 ```
 
 ### 2. External WAN & ProxyJump Test (from `framework16` via NordVPN)

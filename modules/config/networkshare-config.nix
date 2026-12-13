@@ -1,23 +1,23 @@
 { lib }:
 
 let
-  truenasAddress = "192.168.51.10";
+  truenasHost = "truenas.home.arpa";
   nfsPort = 2049;
 
   shares = [
     {
       name = "nfs-nas";
       mountPath = "/mnt/nas";
-      address = truenasAddress;
+      address = truenasHost;
       port = nfsPort;
-      device = "${truenasAddress}:/mnt/NAS/network-share";
+      device = "${truenasHost}:/mnt/NAS/network-share";
     }
     {
       name = "nfs-media";
       mountPath = "/mnt/media";
-      address = truenasAddress;
+      address = truenasHost;
       port = nfsPort;
-      device = "${truenasAddress}:/mnt/NAS/media";
+      device = "${truenasHost}:/mnt/NAS/media";
     }
   ];
 

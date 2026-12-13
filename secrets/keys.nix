@@ -30,7 +30,6 @@
 
   externalHosts = {
     docker = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBK9lyl987SduAczzl6+SgzD6PNAaw3M3J/WbJ1YoCmC/s3N8ZV8nMvUTKxGoEKdiPGgciY6aRJ/VjJx3HDpjZBuspNIQZJVknddRwGGG+QAjtxxeoXx6lFTKoULD1mC7rg==";
-    nas = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBJRaYM3oe3mRFio+XlupX7WXpSE4Q4M+ngFSPw7cotQsPyMBjtc8QkUknEWyFvkAB9HyktzLLc3nDPXo9PGau6NPzcTDfQNJHJ5kLbIVcnN7eJOrR/wYI+qfmXBbIgtLRQ==";
     proxmox = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEBO0YMOToTDxoOyMAOb1BqWEzMIlRz7ifmOKercfn6tw6CvyDliakY2GHSElVSu0CPUbHVqWlPD97U3MJ7UAWr4Xd21ZNlnp+Z/jFbQ2nwlwHbTUYxIk0u7hr+1nbTQaw==";
     "ssh-jump" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMgqtU5B7tjaO9/0U7s3zOyZyEqsvKuW0tGYKjcJ804/QkXfLwnni1nSDbkgg/tD97/D/KRbgngsUh/qCCDVIMMcSigAnuaFW9n7vcsG8f9dc5Ck67+IlqWdiX3560noRA==";

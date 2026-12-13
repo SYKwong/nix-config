@@ -10,7 +10,6 @@ let
   dockerHost = "docker";
   defaultAptHosts = pkgs.lib.filter (name: externalHosts ? ${name}) [
     dockerHost
-    "nas"
     "proxmox"
     "ssh-jump"
     "unifi"

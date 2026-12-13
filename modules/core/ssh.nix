@@ -44,29 +44,24 @@ let
 
   externalHostDefs = {
     docker = {
-      hostName = "192.168.50.246";
+      hostName = "docker.home.arpa";
       user = "docker";
     };
-    nas = {
-      hostName = "192.168.50.32";
-      user = "kylekwong";
-      aliases = [ "media" ];
-    };
     proxmox = {
-      hostName = "192.168.50.10";
+      hostName = "proxmox.home.arpa";
       user = "root";
       aliases = [ "pve" ];
     };
     "ssh-jump" = {
-      hostName = "192.168.50.217";
+      hostName = "ssh-jump.home.arpa";
       user = "ssh-jump";
     };
     truenas = {
-      hostName = "192.168.51.10";
+      hostName = "truenas.home.arpa";
       user = "truenas_admin";
     };
     unifi = {
-      hostName = "192.168.1.2";
+      hostName = "unifi.home.arpa";
       user = "unifi";
     };
   };
