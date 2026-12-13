@@ -24,7 +24,7 @@ Quick reference for declaring custom `.desktop` launchers, hiding unwanted appli
    appsToHide = [ "btop" "mpv" "qimgv" "foot" ];
    ```
    > [!IMPORTANT]
-   > Shadow entries replace the upstream `.desktop` file with a minimal stub (`exec = name;`, no `MimeType=`). When hiding default file handlers (such as `nvim`, `qimgv`, `mpv`, or `org.kde.ark`), preserve their `exec`, `terminal`, and `mimeType` via `lib.optionalAttrs` so Dolphin and `xdg-open` keep working.
+   > Shadow entries replace the upstream `.desktop` file with a minimal stub (`exec = name;`, no `MimeType=`). When hiding default file handlers (such as `nvim`, `qimgv`, `mpv`, or `org.kde.ark`), preserve their `exec`, `terminal`, and `mimeType` via `lib.optionalAttrs` so file managers (Luciole/Dolphin) and `xdg-open` keep working.
 2. **`annoyingApps` (Stubborn user-level entries in `~/.local/share/applications/`)**:
    Overwrites `~/.local/share/applications/<name>.desktop` with `NoDisplay=true` and `Hidden=true` via `home.file` (`force = true`) (currently empty by default):
    ```nix

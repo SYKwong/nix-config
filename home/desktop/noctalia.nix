@@ -390,7 +390,10 @@ in
         source = "wallpaper";
         wallpaper_scheme = "m3-content";
         templates = {
-          builtin_ids = [ "hyprland" ];
+          builtin_ids = [
+            "hyprland"
+            "luciole"
+          ];
           enable_builtin_templates = true;
         };
       };

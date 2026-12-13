@@ -90,7 +90,11 @@ apply_centered_float("media", { class = "^(qimgv|mpv)$" })
 apply_centered_float("noctalia", { class = "dev.noctalia.Noctalia" }, { dim_around = true })
 apply_centered_float("zen-popups", { class = "zen-beta", initial_title = "^(Library|)" }, { dim_around = true })
 apply_centered_float("vpn", { class = "Nordvpn-gui" }, { dim_around = true })
-apply_centered_float("hyprland-file-chooser", { class = "xdg-desktop-portal-gtk" }, { dim_around = true })
+apply_centered_float(
+	"hyprland-file-chooser",
+	{ class = "^(xdg-desktop-portal-gtk|dev\\.noctalia\\.luciole-chooser)$" },
+	{ dim_around = true }
+)
 
 hl.window_rule({
 	name = "little-zen",

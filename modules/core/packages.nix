@@ -11,6 +11,7 @@
       just
       kitty
       libnotify
+      luciole
       nodejs
       p7zip
       python3
