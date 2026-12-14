@@ -4,7 +4,7 @@
 }:
 
 let
-  networkShare = import ../../config/networkshare-config.nix {
+  networkShare = import ../../../config/networkshare-config.nix {
     inherit lib;
   };
 in

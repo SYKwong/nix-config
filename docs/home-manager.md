@@ -121,7 +121,7 @@ To streamline multi-repo workflows without interactive permission prompts, `home
 
 #### Pre-Approved Build Tools in Development Shells
 
-To avoid host toolchain pollution and ensure reproducible native builds, C/C++/Meson build tools are omitted from the global host PATH (while `just`, `nodejs`, and `python3` remain globally installed via `modules/core/packages.nix`). `command(nix develop)` is included in `allowRules` so the CLI engine accepts hook-approved devshell launches, while `pipelineAllowHook` strips `"nix develop"` from its generic `allowedCommands` so every invocation passes through `extract_nix_develop_inner` (`nix develop -c <cmd>`, `--command bash|sh -c "<cmd>"`, or `--command <cmd>`):
+To avoid host toolchain pollution and ensure reproducible native builds, C/C++/Meson build tools are omitted from the global host PATH (while `just`, `nodejs`, and `python3` remain globally installed via `modules/profiles/workstation/packages.nix`). `command(nix develop)` is included in `allowRules` so the CLI engine accepts hook-approved devshell launches, while `pipelineAllowHook` strips `"nix develop"` from its generic `allowedCommands` so every invocation passes through `extract_nix_develop_inner` (`nix develop -c <cmd>`, `--command bash|sh -c "<cmd>"`, or `--command <cmd>`):
 
 - **Approved Dev Tools**: `just`, `ninja`, `meson`, `node`, `clang-format`, `clang-tidy`, `pkg-config`, `run-clang-tidy`, and local build artifacts matching `./build*/*`.
 - **Host Protection**: Running native build tools directly on the host (outside `nix develop`) prompts for interactive confirmation, except for explicitly pre-approved safe `just` recipes (`just --list`, `just check`, `just eval`, `just format`, plus `env -C` / `just -d ... -f ...` scoped to trusted directories) and sandboxed runners (`safe-npm`, `safe-npx`, `safe-python`).
@@ -140,7 +140,7 @@ Per-project and playground flake environments load automatically on `cd` via `ho
 
 ### 11. Opt-In Stylix Theming & Native Theme Overrides
 
-Stylix is configured globally with `stylix.autoEnable = false` (`modules/core/stylix.nix`), so user applications only follow Stylix when explicitly opted in (`gtk`, `kde`, and `qt` in `home/theme/default.nix`, plus per-app targets such as `btop`, `fzf`, `lazygit`, `yazi`, `zed`, and `zen-browser`).
+Stylix is configured globally with `stylix.autoEnable = false` (`modules/profiles/workstation/stylix.nix`), so user applications only follow Stylix when explicitly opted in (`gtk`, `kde`, and `qt` in `home/theme/default.nix`, plus per-app targets such as `btop`, `fzf`, `lazygit`, `yazi`, `zed`, and `zen-browser`).
 
 Applications that do not opt into Stylix manage their own built-in, native, or custom themes instead—typically where Stylix's generic Base16 templates are a poor fit compared to an app's own theme support:
 

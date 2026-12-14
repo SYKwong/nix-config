@@ -42,8 +42,8 @@ nix-config/
 │   └── installer/              # Custom live ISO host and flake apps (install-nixos)
 │
 ├── modules/                    # Reusable NixOS system modules
-│   ├── core/                   # Baseline system configuration (boot, network, security, packages)
-│   ├── profiles/               # Form-factor profiles (desktop, laptop)
+│   ├── core/                   # Universal settings across all hosts (boot, nix, sshd server, zram, oomd, user)
+│   ├── profiles/               # Workstation baseline & form-factor profiles (workstation/{desktop,laptop})
 │   ├── hyprland/               # Hyprland compositor, UWSM session, Ly greeter
 │   ├── sunshine/               # Sunshine desktop streaming and automated tablet virtual display
 │   ├── shell-scripts/          # Custom CLI utilities packaged via writeShellApplication
@@ -97,7 +97,7 @@ hosts = {
       inputs.lanzaboote.nixosModules.lanzaboote
 
       ./modules/hardware/framework.nix
-      ./modules/profiles/laptop
+      ./modules/profiles/workstation/laptop
       ./modules/lanzaboote
     ];
   };
@@ -111,7 +111,7 @@ hosts = {
       inputs.nixos-hardware.nixosModules.common-gpu-amd
       inputs.nixos-hardware.nixosModules.common-pc-ssd
 
-      ./modules/profiles/desktop
+      ./modules/profiles/workstation/desktop
       ./modules/power-management/ppd.nix
     ];
   };
@@ -120,12 +120,11 @@ hosts = {
 
 ### Automatic Module Injection & Flake Exports
 
-For every physical host defined in `hosts`, `outputs.nix` automatically injects:
+For every physical host defined in `hosts`, `outputs.nix` assembles `coreModules ++ workstationModules ++ [ ./hosts/${name} ] ++ info.extraModules`:
 
-1. **Core System Modules**: Disko, Stylix, Agenix, and `./modules/core`.
-2. **Common Ecosystem Modules**: Gaming, Home Manager, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
+1. **Universal Core Modules (`coreModules`)**: Disko, Agenix, `./modules/core`, and `./overlays`.
+2. **Workstation Ecosystem Modules (`workstationModules`)**: Home Manager, Stylix, `./modules/profiles/workstation`, Gaming, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
 3. **Home Manager (`modules/home-manager/default.nix`)**: Binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
-4. **Overlays**: Injects top-level package overlays from `./overlays`.
-5. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
+4. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
 
 In addition to physical `nixosConfigurations`, `outputs.nix` exports `nixosConfigurations.installer` (custom live ISO), `packages`/`apps` from `hosts/installer/outputs.nix` (`install-nixos`), `formatter.x86_64-linux` (`treefmt-nix`), and `lib.hostInfo` (consumed by shell scripts such as `rebuild`).

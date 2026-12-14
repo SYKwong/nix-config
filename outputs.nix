@@ -12,7 +12,7 @@ let
         inputs.lanzaboote.nixosModules.lanzaboote
 
         ./modules/hardware/framework.nix
-        ./modules/profiles/laptop
+        ./modules/profiles/workstation/laptop
         ./modules/lanzaboote
       ];
     };
@@ -26,20 +26,24 @@ let
         inputs.nixos-hardware.nixosModules.common-gpu-amd
         inputs.nixos-hardware.nixosModules.common-pc-ssd
 
-        ./modules/profiles/desktop
+        ./modules/profiles/workstation/desktop
         ./modules/power-management/ppd.nix
       ];
     };
   };
 
-  commonModules = [
+  coreModules = [
     inputs.disko.nixosModules.disko
+    inputs.agenix.nixosModules.default
+    ./modules/core
+    ./overlays
+  ];
+
+  workstationModules = [
     inputs.home-manager.nixosModules.home-manager
     inputs.stylix.nixosModules.stylix
-    inputs.agenix.nixosModules.default
 
-    ./modules/core
-
+    ./modules/profiles/workstation
     ./modules/gaming
     ./modules/home-manager
     ./modules/hyprland
@@ -50,8 +54,6 @@ let
     ./modules/systemd-services
     ./modules/vpn
     ./modules/wireless
-
-    ./overlays
   ];
 
 in
@@ -77,7 +79,8 @@ in
         };
 
         modules =
-          commonModules
+          coreModules
+          ++ workstationModules
           ++ [
             ./hosts/${name}
           ]

@@ -22,7 +22,7 @@
     };
   };
 
-  # Prepend Include before Host blocks from modules/core/ssh.nix so it applies unconditionally
+  # Prepend Include before Host blocks from modules/profiles/workstation/ssh.nix so it applies unconditionally
   programs.ssh.extraConfig = lib.mkBefore ''
     Include ${config.age.secrets.ssh-jump-fw16.path}
   '';

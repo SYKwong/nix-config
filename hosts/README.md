@@ -64,7 +64,7 @@ Every physical host is declared in the `hosts` set in [`outputs.nix`](../outputs
 
   extraModules = [
     # Form-factor system profile (e.g. laptop or desktop)
-    ./modules/profiles/laptop
+    ./modules/profiles/workstation/laptop
 
     # Hardware tuning via nixos-hardware:
     # 1. Exact OEM device profile (e.g. inputs.nixos-hardware.nixosModules.framework-16-7040-amd)

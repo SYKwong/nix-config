@@ -1,5 +1,5 @@
 {
-  # Primary SSH keys (ECDSA P-384) — consumed by modules/core/ssh.nix and hosts/installer
+  # Primary SSH keys (ECDSA P-384) — consumed by modules/core/ssh.nix, modules/profiles/workstation/ssh.nix, and hosts/installer
   users = {
     "framework16" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEY1RkTyBGJEdBBkTDpOAuZ/TX22qrCPdhLGxep6ma2DHsgorWj3Ejeiv75N89OcDoFAJC7vpWJmoLKkg8zOvate9EP9lkcQRBinyW8X1gEIr20+nmc3+cAQHklyOFzNkA==";
@@ -15,7 +15,7 @@
   };
 
   # Legacy Ed25519 keys — consumed by secrets/secrets.nix (agenix until ryantm/agenix#468)
-  # and temporarily retained as SSH fallback in modules/core/ssh.nix and hosts/installer
+  # and temporarily retained as SSH fallback in modules/core/ssh.nix, modules/profiles/workstation/ssh.nix, and hosts/installer
   agenix = {
     users = {
       framework16 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEf6WmbVLtsFDAKNuJL0ur9qbA888lkoa9Al+BH4JJUN";

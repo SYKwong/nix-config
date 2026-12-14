@@ -129,9 +129,9 @@ EOF
 
 purge_network_shares() {
   echo "==> Removing author's private NAS network shares..."
-  rm -f "$SCRIPT_DIR/modules/profiles/desktop/networkshare.nix" "$SCRIPT_DIR/modules/profiles/laptop/networkshare.nix"
+  rm -f "$SCRIPT_DIR/modules/profiles/workstation/desktop/networkshare.nix" "$SCRIPT_DIR/modules/profiles/workstation/laptop/networkshare.nix"
 
-  cat <<'EOF' >"$SCRIPT_DIR/modules/profiles/desktop/default.nix"
+  cat <<'EOF' >"$SCRIPT_DIR/modules/profiles/workstation/desktop/default.nix"
 {
   imports = [
     ./wireless-config.nix
@@ -139,7 +139,7 @@ purge_network_shares() {
 }
 EOF
 
-  cat <<'EOF' >"$SCRIPT_DIR/modules/profiles/laptop/default.nix"
+  cat <<'EOF' >"$SCRIPT_DIR/modules/profiles/workstation/laptop/default.nix"
 {
   imports = [
     ./sleep.nix
@@ -362,9 +362,9 @@ EOF
 
 configure_outputs() {
   echo "==> Updating outputs.nix with host '$host_name' (user: $user_name)..."
-  local extra_module="./modules/profiles/desktop"
+  local extra_module="./modules/profiles/workstation/desktop"
   if [ "$is_laptop" = true ]; then
-    extra_module="./modules/profiles/laptop"
+    extra_module="./modules/profiles/workstation/laptop"
   fi
 
   cat <<EOF >"$SCRIPT_DIR/outputs.nix"
@@ -391,14 +391,18 @@ let
     };
   };
 
-  commonModules = [
+  coreModules = [
     inputs.disko.nixosModules.disko
+    inputs.agenix.nixosModules.default
+    ./modules/core
+    ./overlays
+  ];
+
+  workstationModules = [
     inputs.home-manager.nixosModules.home-manager
     inputs.stylix.nixosModules.stylix
-    inputs.agenix.nixosModules.default
 
-    ./modules/core
-
+    ./modules/profiles/workstation
     ./modules/gaming
     ./modules/home-manager
     ./modules/hyprland
@@ -409,8 +413,6 @@ let
     ./modules/systemd-services
     ./modules/vpn
     ./modules/wireless
-
-    ./overlays
   ];
 
 in
@@ -436,7 +438,8 @@ in
         };
 
         modules =
-          commonModules
+          coreModules
+          ++ workstationModules
           ++ [
             ./hosts/\${name}
           ]

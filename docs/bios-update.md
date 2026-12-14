@@ -29,7 +29,7 @@ Firmware updates modify cryptographic PCR measurements (specifically PCR 7 for S
 
 ## Framework 16 & Supported Devices (`fwupd`)
 
-Firmware management on supported machines (such as the Framework Laptop 16) is handled natively via the Linux Vendor Firmware Service (LVFS) and `fwupd`. The daemon is enabled by default across all hosts via `modules/core/fwupd.nix` (and Lanzaboote automatically configures `DisableShimForSecureBoot = true` on `framework16` so UEFI capsule updates work under Secure Boot).
+Firmware management on supported machines (such as the Framework Laptop 16) is handled natively via the Linux Vendor Firmware Service (LVFS) and `fwupd`. The daemon is enabled by default across all workstation hosts via `modules/profiles/workstation/fwupd.nix` (and Lanzaboote automatically configures `DisableShimForSecureBoot = true` on `framework16` so UEFI capsule updates work under Secure Boot).
 
 > [!NOTE]
 > Ensure the laptop is plugged into AC power and the battery has at least 30% charge before initiating a firmware update.

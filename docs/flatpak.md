@@ -81,15 +81,15 @@ Add `./modules/flatpak` to the host's `extraModules`:
 };
 ```
 
-### Or Globally for All Hosts
+### Or Globally for Workstation Hosts
 
-Add `./modules/flatpak` to `commonModules` in `outputs.nix`:
+Add `./modules/flatpak` to `workstationModules` in `outputs.nix`:
 
 ```nix
-commonModules = [
+workstationModules = [
   # ...
-  ./modules/core
-  ./modules/flatpak    # <-- Enables Flatpak across all machines
+  ./modules/profiles/workstation
+  ./modules/flatpak    # <-- Enables Flatpak across all workstation machines
 ];
 ```
 

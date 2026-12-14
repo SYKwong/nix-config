@@ -70,7 +70,7 @@ let
     themeDir="$out/share/icons/${cursorThemeName}"
     cursorsDir="$themeDir/cursors"
     mkdir -p "$themeDir"
-    cp -r --no-dereference ${../../cursors/isekaijoucho}/. "$themeDir/"
+    cp -r --no-dereference ${../../../cursors/isekaijoucho}/. "$themeDir/"
     chmod u+w "$themeDir" "$cursorsDir"
     ${linkAliasCommands}
     for entry in "$cursorsDir"/*; do

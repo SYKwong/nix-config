@@ -88,22 +88,22 @@ git push origin main
 
 ### Script CLI Options
 
-| Flag               | Description                                                                                                                                                                          |
-| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).                                                                                                              |
-| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                                                                                                                              |
-| `--laptop`         | Enables laptop profile sleep/hibernation hooks (`modules/profiles/laptop/sleep.nix`; does not add `ppd.nix`).                                                                        |
-| `--desktop`        | Enables desktop workstation profile (_default_; note: defaults Wi-Fi off via `modules/profiles/desktop/wireless-config.nix`, overridable with `custom.wireless.wifi.enable = true`). |
-| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock and a `16G` swapfile in `disko.nix` (does not auto-add Lanzaboote; resize swap for >16GB RAM hibernation).                     |
-| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                                                                                                                          |
-| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                                                                                                                            |
-| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference.                                                                                                         |
-| `-h`, `--help`     | Displays CLI usage and exits.                                                                                                                                                        |
+| Flag               | Description                                                                                                                                                                                      |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<hostname>`       | **Required**. Target machine hostname (e.g. `workstation`, `thinkpad`).                                                                                                                          |
+| `<username>`       | **Required**. Primary user account name (e.g. `alice`).                                                                                                                                          |
+| `--laptop`         | Enables laptop profile sleep/hibernation hooks (`modules/profiles/workstation/laptop/sleep.nix`; does not add `ppd.nix`).                                                                        |
+| `--desktop`        | Enables desktop workstation profile (_default_; note: defaults Wi-Fi off via `modules/profiles/workstation/desktop/wireless-config.nix`, overridable with `custom.wireless.wifi.enable = true`). |
+| `--luks`           | Configures LUKS disk encryption with TPM2 auto-unlock and a `16G` swapfile in `disko.nix` (does not auto-add Lanzaboote; resize swap for >16GB RAM hibernation).                                 |
+| `--disk <path>`    | Pre-configures persistent drive device path in `disko.nix`.                                                                                                                                      |
+| `--remote <url>`   | Sets the git remote `origin` to your fork repository URL.                                                                                                                                        |
+| `--keep-reference` | Preserves the author's host configs under `hosts/_reference/` for reference.                                                                                                                     |
+| `-h`, `--help`     | Displays CLI usage and exits.                                                                                                                                                                    |
 
 ### What `adopt.sh` Automates
 
 1. **Purges Inaccessible Secrets**: Removes all `secrets/*.age`, empties `modules/secrets/default.nix` (`age.secrets = { };`), and resets `secrets/keys.nix` and `secrets/secrets.nix`, preventing Agenix evaluation errors.
-2. **Removes Private Network Shares**: Deletes personal NFSv4 NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/desktop` and `modules/profiles/laptop`.
+2. **Removes Private Network Shares**: Deletes personal NFSv4 NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/workstation/desktop` and `modules/profiles/workstation/laptop`.
 3. **Sanitizes Git Config**: Strips the author's forge-specific Git email includes from `home/cli/git.nix`.
 4. **Substitutes Private Wallpapers**: Replaces the private wallpaper repository input in `flake.nix` with the public repository (`Wallpaper.git`) and runs `nix flake lock --update-input wallpapers` if `nix` is installed locally (otherwise run it once Nix is available).
 5. **Scaffolds Target Host**: Removes existing host directories and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a valid `{ }` stub `hardware-configuration.nix`.
@@ -113,7 +113,7 @@ git push origin main
 > `adopt.sh` uses portable POSIX/Bash tools and does not require Nix (though `flake.lock` is only refreshed automatically when `nix` is present). It can be run on Linux, macOS, or WSL prior to flashing installation media, and all generated Nix files are pre-formatted to repository standards.
 
 > [!IMPORTANT]
-> **Manual review after `adopt.sh`**: A few personal preferences are not rewritten automatically and should be adjusted for your environment before building: `modules/core/system.nix` (`time.timeZone`), `hosts/installer/default.nix` (embedded ISO `origin` URL if building your own custom ISO), `modules/systemd-services/git-auto-sync.nix` (`repositories` paths — note that uncloned default paths skip gracefully with exit `0` and will not fail systemd timers until customized or disabled), `home/desktop/noctalia.nix` (per-host display scaling, default wallpaper, and `git_sync` repo paths), and `home/ai/antigravity.nix` (trusted `projectRepos`).
+> **Manual review after `adopt.sh`**: A few personal preferences are not rewritten automatically and should be adjusted for your environment before building: `modules/core/nix.nix` (`time.timeZone`), `hosts/installer/default.nix` (embedded ISO `origin` URL if building your own custom ISO), `modules/systemd-services/git-auto-sync.nix` (`repositories` paths — note that uncloned default paths skip gracefully with exit `0` and will not fail systemd timers until customized or disabled), `home/desktop/noctalia.nix` (per-host display scaling, default wallpaper, and `git_sync` repo paths), and `home/ai/antigravity.nix` (trusted `projectRepos`).
 
 ---
 

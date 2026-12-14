@@ -1,0 +1,19 @@
+{
+  imports = [
+    ./fonts.nix
+    ./fwupd.nix
+    ./hardware.nix
+    ./kernel.nix
+    ./keyring.nix
+    ./networking.nix
+    ./packages.nix
+    ./security.nix
+    ./shell.nix
+    ./splash_screen.nix
+    ./ssh.nix
+    ./stylix.nix
+    ./system.nix
+    ./usb_drive.nix
+    ./xdg.nix
+  ];
+}

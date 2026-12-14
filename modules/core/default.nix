@@ -1,24 +1,12 @@
 {
   imports = [
     ./boot.nix
-    ./fonts.nix
-    ./fwupd.nix
-    ./hardware.nix
-    ./kernel.nix
-    ./keyring.nix
     ./networking.nix
+    ./nix.nix
     ./no_password_rebuild.nix
     ./oom_management.nix
-    ./packages.nix
-    ./security.nix
-    ./shell.nix
-    ./splash_screen.nix
     ./ssh.nix
-    ./stylix.nix
-    ./system.nix
-    ./usb_drive.nix
     ./user.nix
-    ./xdg.nix
     ./zram.nix
   ];
 }

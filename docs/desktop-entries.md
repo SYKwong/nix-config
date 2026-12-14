@@ -36,7 +36,7 @@ appsToHide = [
 ```
 
 > [!IMPORTANT]
-> **Preserving MIME Handlers**: Because `xdg.desktopEntries` replaces the shadowed `.desktop` file with a minimal stub (`exec = name;`, no `MimeType=`), hiding an application registered as a default handler in `modules/core/xdg.nix` breaks file opening in file managers (Luciole/Dolphin) and `xdg-open` unless you preserve its fields. `home/misc/hide-desktop-entry.nix` uses `lib.optionalAttrs` blocks for `nvim`, `qimgv`, `mpv`, and `org.kde.ark` to retain their `exec` (`%F`/`%U`), `terminal = true`, and `mimeType` definitions.
+> **Preserving MIME Handlers**: Because `xdg.desktopEntries` replaces the shadowed `.desktop` file with a minimal stub (`exec = name;`, no `MimeType=`), hiding an application registered as a default handler in `modules/profiles/workstation/xdg.nix` breaks file opening in file managers (Luciole/Dolphin) and `xdg-open` unless you preserve its fields. `home/misc/hide-desktop-entry.nix` uses `lib.optionalAttrs` blocks for `nvim`, `qimgv`, `mpv`, and `org.kde.ark` to retain their `exec` (`%F`/`%U`), `terminal = true`, and `mimeType` definitions.
 
 ### Tier 2: `annoyingApps` (Forced User-Level Override)
 

@@ -82,7 +82,7 @@ If none of the candidate paths contain an initialized `.git` repository, the scr
 
 ## Homelab Update Workflow (`update-homelab`)
 
-`update-homelab` updates Debian/Ubuntu homelab hosts (`apt`) and running Docker Compose stacks sequentially over your declarative SSH aliases (`modules/core/ssh.nix`) without replacing each guest's default `unattended-upgrades` setup:
+`update-homelab` updates Debian/Ubuntu homelab hosts (`apt`) and running Docker Compose stacks sequentially over your declarative SSH aliases (`modules/profiles/workstation/ssh.nix`) without replacing each guest's default `unattended-upgrades` setup:
 
 - **Target Resolution & `./adopt.sh` Compatibility:** Default targets (`docker`, `proxmox`, `ssh-jump`, `unifi`) are filtered against `keys.externalHosts` in `secrets/keys.nix`, so adopted forks start cleanly with an empty list unless hosts are passed on the command line (e.g., `update-homelab docker unifi`). Running Docker Compose stacks on `docker` are also updated whenever `docker` is among the targets (including default no-argument runs). Passing `truenas` logs a warning and skips it cleanly because TrueNAS is updated via WebUI.
 - **Modes & Flags:**

@@ -12,9 +12,9 @@ in
 
 ## File Map
 
-| File                                                   | Exports & Purpose                                                                                                                                                            |
-| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ shares, mkFileSystems, tmpfilesRules }` for TrueNAS NFSv4 (`/mnt/nas`, `/mnt/media`) mounts consumed by `modules/profiles/desktop` and `modules/profiles/laptop`. |
+| File                                                   | Exports & Purpose                                                                                                                                                                                    |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ shares, mkFileSystems, tmpfilesRules }` for TrueNAS NFSv4 (`/mnt/nas`, `/mnt/media`) mounts consumed by `modules/profiles/workstation/desktop` and `modules/profiles/workstation/laptop`. |
 
 ---
 
