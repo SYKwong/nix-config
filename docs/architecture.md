@@ -36,14 +36,15 @@ nix-config/
 ├── .gitlab-ci.yml              # Primary GitLab CI pipeline (verify-flake, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
 │
-├── hosts/                      # Host-specific hardware and partition definitions
+├── hosts/                      # Host-specific hardware, partition, and service definitions
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
+│   ├── ssh-jump/               # Proxmox KVM WAN SSH bastion (port 22 LAN / port 2222 WAN)
 │   └── installer/              # Custom live ISO host and flake apps (install-nixos)
 │
 ├── modules/                    # Reusable NixOS system modules
 │   ├── core/                   # Universal settings across all hosts (boot, nix, sshd server, zram, oomd, user)
-│   ├── profiles/               # Workstation baseline & form-factor profiles (workstation/{desktop,laptop})
+│   ├── profiles/               # Role & form-factor profiles (workstation/{desktop,laptop}, proxmox-vm)
 │   ├── hyprland/               # Hyprland compositor, UWSM session, Ly greeter
 │   ├── sunshine/               # Sunshine desktop streaming and automated tablet virtual display
 │   ├── shell-scripts/          # Custom CLI utilities packaged via writeShellApplication
@@ -90,6 +91,7 @@ Rather than defining repetitive `nixosSystem` boilerplate inside `flake.nix`, al
 # outputs.nix
 hosts = {
   framework16 = {
+    role = "workstation";
     username = "fw16-kyle";
 
     extraModules = [
@@ -103,6 +105,7 @@ hosts = {
   };
 
   mini-pc-k8 = {
+    role = "workstation";
     username = "k8-kyle";
 
     extraModules = [
@@ -115,16 +118,24 @@ hosts = {
       ./modules/power-management/ppd.nix
     ];
   };
+
+  "ssh-jump" = {
+    role = "server";
+    username = "ssh-jump";
+    domain = "home.arpa";
+    extraModules = [ ];
+  };
 };
 ```
 
 ### Automatic Module Injection & Flake Exports
 
-For every physical host defined in `hosts`, `outputs.nix` assembles `coreModules ++ workstationModules ++ [ ./hosts/${name} ] ++ info.extraModules`:
+For every host defined in `hosts`, `outputs.nix` assembles `coreModules ++ roleModules.${role} ++ [ ./hosts/${name} ] ++ (info.extraModules or [ ])`:
 
-1. **Universal Core Modules (`coreModules`)**: Disko, Agenix, `./modules/core`, and `./overlays`.
-2. **Workstation Ecosystem Modules (`workstationModules`)**: Home Manager, Stylix, `./modules/profiles/workstation`, Gaming, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
-3. **Home Manager (`modules/home-manager/default.nix`)**: Binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
-4. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
+1. **Universal Core Modules (`coreModules`)**: Disko, Agenix, `./modules/core`, and `./overlays` — applied to every host (`workstation` and `server`).
+2. **Workstation Ecosystem Modules (`role = "workstation"`)**: Home Manager, Stylix, `./modules/profiles/workstation`, Gaming, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
+3. **Server VM Modules (`role = "server"`)**: `./modules/profiles/proxmox-vm` (shared VirtIO hardware config, `systemd-networkd` DHCP or optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, and UEFI `ext4` Disko layout).
+4. **Home Manager (`modules/home-manager/default.nix`)**: On workstations, binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
+5. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
 
 In addition to physical `nixosConfigurations`, `outputs.nix` exports `nixosConfigurations.installer` (custom live ISO), `packages`/`apps` from `hosts/installer/outputs.nix` (`install-nixos`), `formatter.x86_64-linux` (`treefmt-nix`), and `lib.hostInfo` (consumed by shell scripts such as `rebuild`).

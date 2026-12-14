@@ -8,8 +8,8 @@ This directory contains modular, reusable **NixOS system-level** configurations.
 
 | Category                | Description                                                                                                                                                                                                                                                                                                                          |
 | :---------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`core/`**             | Truly universal NixOS settings applied across every host: `systemd-boot` UEFI, Nix flakes/optimise & timezone, hostname/IPv4 firewall, `systemd-oomd`, zram swap, primary user, hardened `sshd` server, and passwordless rebuild sudo.                                                                                               |
-| **`profiles/`**         | Workstation and form-factor profiles (`workstation` with nested `desktop`/`laptop`) bundling shared workstation defaults, sleep hooks, wireless defaults, and NAS filesystem mounts (see [`modules/profiles/README.md`](./profiles/README.md)).                                                                                      |
+| **`core/`**             | Truly universal NixOS settings applied across every host (`role = "workstation"` and `role = "server"`): `systemd-boot` UEFI, Nix flakes/optimise & timezone, hostname/IPv4 firewall, `systemd-oomd`, zram swap, primary user, hardened `sshd` server, and passwordless rebuild sudo.                                                |
+| **`profiles/`**         | Role and form-factor profiles (`workstation` with nested `desktop`/`laptop`, and `proxmox-vm`) bundling workstation baseline/sleep/wireless/NAS mounts or headless Proxmox VM defaults (see [`modules/profiles/README.md`](./profiles/README.md)).                                                                                   |
 | **`hyprland/`**         | Hyprland Wayland compositor, UWSM session integration, `hyprsunset`, custom `scrolloverview` plugin, PAM fingerprint disable, and Ly greeter with filtered Wayland sessions.                                                                                                                                                         |
 | **`hardware/`**         | Vendor-specific hardware integrations and firmware utilities imported directly by file path (e.g. `framework.nix`).                                                                                                                                                                                                                  |
 | **`wireless/`**         | `iwd` Wi-Fi backend (or full `wpa_supplicant`/`iwd`/`wireless-regdb` and NetworkManager Wi-Fi disable when `wifi.enable = false`) and Bluetooth/PipeWire audio priority & auto-switch via `custom.wireless.*` toggles (firewall lives in `core/networking.nix`; NetworkManager/Avahi live in `profiles/workstation/networking.nix`). |
@@ -43,11 +43,14 @@ This directory contains modular, reusable **NixOS system-level** configurations.
 
 System modules are integrated into machine closures via [`outputs.nix`](../outputs.nix):
 
-- **Universal Modules (`coreModules`)**: Imported across every host (`disko`, `agenix`, `./modules/core`, `./overlays`).
-- **Workstation Modules (`workstationModules`)**: Workstation baseline and desktop ecosystem (`home-manager`, `stylix`, `profiles/workstation/`, `hyprland/`, `gaming/`, `sunshine/`, `shell-scripts/`, etc.).
+- **Universal Modules (`coreModules`)**: Imported across every host regardless of role (`disko`, `agenix`, `./modules/core`, `./overlays`).
+- **Role-Based Modules (`roleModules`)**: Selected by `info.role` (defaults to `"workstation"`):
+  - `workstation` (`workstationModules`): `home-manager`, `stylix`, `profiles/workstation/`, `hyprland/`, `gaming/`, `sunshine/`, `shell-scripts/`, etc.
+  - `server`: `./modules/profiles/proxmox-vm` (Proxmox VM guest agent, `systemd-networkd` DHCP, serial console, `fstrim`, shared Disko layout).
 - **Host-Specific Modules**: Appended to a host's `extraModules` list in `outputs.nix` (directory modules with `default.nix`, or single-file modules like `./modules/hardware/framework.nix` and `./modules/power-management/ppd.nix`):
   ```nix
   <hostname> = {
+    role = "workstation";
     username = "<user>";
     extraModules = [
       # Choose the form-factor profile matching the host (mutually exclusive):

@@ -5,6 +5,7 @@ let
 
   hosts = {
     framework16 = {
+      role = "workstation";
       username = "fw16-kyle";
 
       extraModules = [
@@ -18,6 +19,7 @@ let
     };
 
     mini-pc-k8 = {
+      role = "workstation";
       username = "k8-kyle";
 
       extraModules = [
@@ -29,6 +31,13 @@ let
         ./modules/profiles/workstation/desktop
         ./modules/power-management/ppd.nix
       ];
+    };
+
+    "ssh-jump" = {
+      role = "server";
+      username = "ssh-jump";
+      domain = "home.arpa";
+      extraModules = [ ];
     };
   };
 
@@ -56,6 +65,11 @@ let
     ./modules/wireless
   ];
 
+  roleModules = {
+    workstation = workstationModules;
+    server = [ ./modules/profiles/proxmox-vm ];
+  };
+
 in
 {
   # Expose hosts for Bash
@@ -70,6 +84,9 @@ in
   nixosConfigurations =
     (nixpkgs.lib.mapAttrs (
       name: info:
+      let
+        role = info.role or "workstation";
+      in
       nixpkgs.lib.nixosSystem {
         specialArgs = {
           inherit inputs;
@@ -80,11 +97,11 @@ in
 
         modules =
           coreModules
-          ++ workstationModules
+          ++ roleModules.${role}
           ++ [
             ./hosts/${name}
           ]
-          ++ info.extraModules;
+          ++ (info.extraModules or [ ]);
       }
     ) hosts)
     // {

@@ -9,6 +9,10 @@ switch:
 boot:
     sudo nixos-rebuild boot --flake ".#$(hostname)"
 
+# Build locally and deploy a remote NixOS host configuration
+deploy host:
+    nixos-rebuild switch --flake ".#{{ host }}" --target-host "{{ host }}" --sudo
+
 # Format and lint repository via treefmt-nix
 format:
     nix fmt

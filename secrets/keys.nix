@@ -12,6 +12,8 @@
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCFHPlyF2l4btFO3u3FWYP/QEjKxPopO27ts3Q+OwM/SXy4JA8imR7A2KM1sHqI1weRyC/L2ZfFonFDWVs4DZ0BBgETtJ0p1IBcfdcePT7zKh1AxT6G9HXWaQmoTFmlTqg==";
     "mini-pc-k8" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLUS3dammO22jLUJSanj7qAWVBLt/ofPYvkuZVBURu5sICp6GluVOUjZO3De7LLdQV0R5Aoilu0gkA4MF4mTzAkL3u9nOeMPOc9cQdRcnzhiNmVDJTV0ZUqnNI9zBdEs3w==";
+    "ssh-jump" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
   };
 
   # Legacy Ed25519 keys — consumed by secrets/secrets.nix (agenix until ryantm/agenix#468)
@@ -31,8 +33,6 @@
   externalHosts = {
     docker = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBK9lyl987SduAczzl6+SgzD6PNAaw3M3J/WbJ1YoCmC/s3N8ZV8nMvUTKxGoEKdiPGgciY6aRJ/VjJx3HDpjZBuspNIQZJVknddRwGGG+QAjtxxeoXx6lFTKoULD1mC7rg==";
     proxmox = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEBO0YMOToTDxoOyMAOb1BqWEzMIlRz7ifmOKercfn6tw6CvyDliakY2GHSElVSu0CPUbHVqWlPD97U3MJ7UAWr4Xd21ZNlnp+Z/jFbQ2nwlwHbTUYxIk0u7hr+1nbTQaw==";
-    "ssh-jump" =
-      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMgqtU5B7tjaO9/0U7s3zOyZyEqsvKuW0tGYKjcJ804/QkXfLwnni1nSDbkgg/tD97/D/KRbgngsUh/qCCDVIMMcSigAnuaFW9n7vcsG8f9dc5Ck67+IlqWdiX3560noRA==";
     # TrueNAS 27.0.0 middleware provisions default ssh-keygen -A keys (Ed25519/RSA/ECDSA P-256)
     # with no WebUI ECDSA P-384 host-key rotation; revisit once TrueNAS adds native support (#64).
     truenas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrZ1s6+K990tCf/R3OhBjRr66qKbxuRXZ1Z9A4tH6HJ";

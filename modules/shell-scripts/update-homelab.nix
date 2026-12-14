@@ -1,5 +1,7 @@
 {
   pkgs,
+  config_path,
+  hosts ? { },
   logHelpers,
   ...
 }:
@@ -8,67 +10,187 @@ let
   keys = import ../../secrets/keys.nix;
   externalHosts = keys.externalHosts or { };
   dockerHost = "docker";
-  defaultAptHosts = pkgs.lib.filter (name: externalHosts ? ${name}) [
-    dockerHost
-    "proxmox"
-    "ssh-jump"
-    "unifi"
-  ];
+  nixServerHosts = builtins.sort builtins.lessThan (
+    builtins.attrNames (pkgs.lib.filterAttrs (_: info: (info.role or "workstation") == "server") hosts)
+  );
+  defaultAptHosts =
+    pkgs.lib.filter (name: (externalHosts ? ${name}) && !(builtins.elem name nixServerHosts))
+      [
+        dockerHost
+        "proxmox"
+        "unifi"
+      ];
+  defaultHosts = defaultAptHosts ++ nixServerHosts;
 in
 pkgs.writeShellApplication {
   name = "update-homelab";
 
   runtimeInputs = [
     pkgs.coreutils
+    pkgs.gawk
     pkgs.jq
+    pkgs.nix
+    pkgs.nixos-rebuild-ng
     pkgs.openssh
   ];
 
   text = ''
     ${logHelpers}
 
-    DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultAptHosts})
+    REPO="${config_path}"
+    NIXOS_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg nixServerHosts})
+    DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultHosts})
     DOCKER_HOST=${pkgs.lib.escapeShellArg dockerHost}
 
     print_usage() {
       cat <<EOF
     Usage: update-homelab [OPTIONS] [HOST...]
 
-    Check and apply safe in-place apt-get upgrades across Debian/Ubuntu homelab hosts
-    and update running Docker Compose stacks over SSH.
+    Check and update Debian/Ubuntu homelab hosts (apt), NixOS server VMs
+    (nixos-rebuild --target-host), and running Docker Compose stacks over SSH.
 
     Default behavior (no arguments):
-      1. Pre-checks each default host passwordlessly via 'apt-get -s upgrade'
+      1. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
          (using the host's apt-daily cache), skips hosts with 0 actionable
          upgrades (including phased/held-back packages), and only prompts for
          sudo to run apt-get update, upgrade -y, and autoremove -y when packages
          are ready to install.
-      2. Updates all running Docker Compose stacks on '$DOCKER_HOST' (pull
-         --ignore-buildable, up -d, and docker image prune -f) when '$DOCKER_HOST'
-         is among the targets (no sudo required).
-      - Never runs dist-upgrade/full-upgrade (major upgrades remain manual)
+      2. NixOS server VMs: compares /run/current-system against the local flake
+         evaluation ($REPO) and deploys with 'nixos-rebuild switch --target-host --sudo'
+         when outdated.
+      3. Docker Compose stacks: updates all running stacks on '$DOCKER_HOST'
+         (pull --ignore-buildable, up -d, and docker image prune -f) when
+         '$DOCKER_HOST' is among the targets (no sudo required).
+      - Never runs dist-upgrade/full-upgrade (major apt upgrades remain manual)
       - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
       - Skips 'truenas' (managed via WebUI)
 
     Default hosts: ''${DEFAULT_HOSTS[*]:-none}
+    NixOS server hosts: ''${NIXOS_HOSTS[*]:-none}
 
     Options:
-      -c,  --check        Read-only status check (apt updates, reboot flags, and running Docker stacks; no sudo)
-      -d,  --docker       Docker-only mode: skip apt; check/update running Docker Compose stacks on '$DOCKER_HOST' (optional stack names)
-      -i,  --interactive  Prompt [y/N] before applying apt upgrades (before sudo) or updating each Docker stack
+      -c,  --check        Read-only status check (apt/NixOS updates, reboot flags, and running Docker stacks)
+      -d,  --docker       Docker-only mode: skip host updates; check/update running Docker Compose stacks on '$DOCKER_HOST' (optional stack names)
+      -i,  --interactive  Prompt [y/N] before applying host updates or updating each Docker stack
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
       -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
       -h,  --help         Show this help message
 
     Examples:
-      update-homelab --check                  # Inspect pending apt updates and running Docker stacks
-      update-homelab                          # Update default hosts (apt) and running Docker stacks
+      update-homelab --check                  # Inspect pending updates, NixOS drift, and running Docker stacks
+      update-homelab                          # Update default hosts (apt + NixOS) and running Docker stacks
       update-homelab -d                       # Update all running Docker Compose stacks only
       update-homelab -d -i jellyfin navidrome # Interactively update specific Docker stacks only
-      update-homelab -i docker unifi          # Update specific hosts with per-host [y/N] prompt
-      update-homelab -r proxmox               # Reboot proxmox only (no apt updates)
-      update-homelab -ra                      # Reboot only hosts flagging /var/run/reboot-required
+      update-homelab -i docker ssh-jump       # Update specific hosts with per-host [y/N] prompt
+      update-homelab -r proxmox               # Reboot proxmox only
+      update-homelab -ra                      # Reboot only hosts with a pending kernel/system reboot
     EOF
+    }
+
+    is_nixos_host() {
+      local target="$1"
+      local nix_host
+      for nix_host in "''${NIXOS_HOSTS[@]}"; do
+        if [ "$nix_host" = "$target" ]; then
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    short_store_hash() {
+      local store_path="$1"
+      local base_name
+      base_name=$(basename "$store_path")
+      printf '%s\n' "''${base_name:0:8}"
+    }
+
+    probe_nixos_host_status() {
+      local host="$1"
+      local remote_probe
+      local remote_kind
+      local reboot_needed
+      local remote_system
+      local local_system
+      local short_remote
+      local short_local
+
+      if ! remote_probe=$(
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
+          if [ ! -e /etc/NIXOS ]; then
+            printf "not-nixos\tno\t-\n"
+            exit 0
+          fi
+          current_system=$(readlink -f /run/current-system)
+          booted_kernel=$(readlink -f /run/booted-system/kernel)
+          current_kernel=$(readlink -f /run/current-system/kernel)
+          reboot_needed="no"
+          if [ "$booted_kernel" != "$current_kernel" ]; then
+            reboot_needed="yes"
+          fi
+          printf "nixos\t%s\t%s\n" "$reboot_needed" "$current_system"
+        ' 2>/dev/null
+      ); then
+        return 1
+      fi
+
+      IFS=$'\t' read -r remote_kind reboot_needed remote_system <<<"$remote_probe"
+      if [ "$remote_kind" = "not-nixos" ]; then
+        printf "not-nixos\tno\t-\n"
+        return 0
+      fi
+
+      if ! local_system=$(
+        nix eval --no-write-lock-file --raw \
+          "$REPO#nixosConfigurations.$host.config.system.build.toplevel.outPath" 2>/dev/null
+      ); then
+        return 1
+      fi
+
+      short_remote=$(short_store_hash "$remote_system")
+      if [ "$remote_system" = "$local_system" ]; then
+        printf "up-to-date\t%s\t%s\n" "$reboot_needed" "$short_remote"
+      else
+        short_local=$(short_store_hash "$local_system")
+        printf "outdated\t%s\t%s -> %s\n" "$reboot_needed" "$short_remote" "$short_local"
+      fi
+    }
+
+    check_nixos_host_status() {
+      local host="$1"
+      local check_output
+      local status_state
+      local reboot_needed
+      local details
+
+      if ! check_output=$(probe_nixos_host_status "$host"); then
+        printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "-" "UNREACHABLE"
+        return 1
+      fi
+
+      IFS=$'\t' read -r status_state reboot_needed details <<<"$check_output"
+      if [ "$reboot_needed" = "yes" ]; then
+        reboot_hosts+=("$host")
+      fi
+
+      case "$status_state" in
+        not-nixos)
+          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "no" "not NixOS yet (pending migration)"
+          ;;
+        up-to-date)
+          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "0" "-" "$reboot_needed" "nixos ($details)"
+          ;;
+        outdated)
+          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "1" "-" "$reboot_needed" "nixos ($details)"
+          ;;
+      esac
+    }
+
+    update_single_nixos_host() {
+      local host="$1"
+
+      log_info "Deploying NixOS configuration to $host..."
+      nixos-rebuild switch --flake "$REPO#$host" --target-host "$host" --sudo
     }
 
     probe_host_status() {
@@ -182,8 +304,19 @@ pkgs.writeShellApplication {
 
     probe_reboot_required() {
       local host="$1"
-      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
-        'if [ -f /var/run/reboot-required ]; then echo yes; else echo no; fi' 2>/dev/null
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
+        if [ -e /etc/NIXOS ]; then
+          if [ "$(readlink -f /run/booted-system/kernel)" != "$(readlink -f /run/current-system/kernel)" ]; then
+            echo yes
+          else
+            echo no
+          fi
+        elif [ -f /var/run/reboot-required ]; then
+          echo yes
+        else
+          echo no
+        fi
+      ' 2>/dev/null
     }
 
     reboot_pending_hosts() {
@@ -510,6 +643,64 @@ pkgs.writeShellApplication {
       printf "%b%-12s %-12s %-8s %-10s %s%b\n" "$BOLD" "HOST" "UPGRADABLE" "HELD" "REBOOT" "DETAILS" "$RESET"
     fi
 
+    process_nixos_host_update() {
+      local host="$1"
+      local probe_output
+      local status_state
+      local reboot_needed
+      local details
+      local reply
+
+      if ! probe_output=$(probe_nixos_host_status "$host"); then
+        log_error "Failed to inspect $host."
+        failed_hosts+=("$host")
+        return 0
+      fi
+
+      IFS=$'\t' read -r status_state reboot_needed details <<<"$probe_output"
+      case "$status_state" in
+        not-nixos)
+          log_warn "$host: Not running NixOS yet (pending migration); skipping."
+          return 0
+          ;;
+        up-to-date)
+          log_info "$host: NixOS configuration already up to date ($details)."
+          if [ "$reboot_needed" = "yes" ]; then
+            reboot_hosts+=("$host")
+          fi
+          return 0
+          ;;
+        outdated)
+          log_info "$host: NixOS update available ($details)"
+          ;;
+      esac
+
+      if [ "$confirm_each_host" = true ]; then
+        printf "Deploy NixOS configuration to %s? [y/N] " "$host"
+        IFS= read -r reply || reply=""
+        case "$reply" in
+          y|Y|yes|YES) ;;
+          *)
+            log_info "Skipped $host."
+            if [ "$reboot_needed" = "yes" ]; then
+              reboot_hosts+=("$host")
+            fi
+            return 0
+            ;;
+        esac
+      fi
+
+      if ! update_single_nixos_host "$host"; then
+        log_error "Failed to deploy NixOS configuration to $host."
+        failed_hosts+=("$host")
+        return 0
+      fi
+
+      if [ "$(probe_reboot_required "$host" || true)" = "yes" ]; then
+        reboot_hosts+=("$host")
+      fi
+    }
+
     for host in "''${target_hosts[@]}"; do
       if [ "$host" = "truenas" ]; then
         log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
@@ -517,7 +708,11 @@ pkgs.writeShellApplication {
       fi
 
       if [ "$check_only" = true ]; then
-        if ! check_host_status "$host"; then
+        if is_nixos_host "$host"; then
+          if ! check_nixos_host_status "$host"; then
+            failed_hosts+=("$host")
+          fi
+        elif ! check_host_status "$host"; then
           failed_hosts+=("$host")
         fi
         continue
@@ -528,6 +723,11 @@ pkgs.writeShellApplication {
           log_error "Failed to reboot $host."
           failed_hosts+=("$host")
         fi
+        continue
+      fi
+
+      if is_nixos_host "$host"; then
+        process_nixos_host_update "$host"
         continue
       fi
 

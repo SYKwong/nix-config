@@ -1,6 +1,6 @@
 ---
 title: SSH Bastion & Remote ProxyJump
-description: Dedicated Proxmox Debian jump host, UniFi Zone-Based Firewall containment, and encrypted NixOS ProxyJump integration.
+description: Declarative NixOS KVM jump host on Proxmox, UniFi Zone-Based Firewall containment, and encrypted NixOS ProxyJump integration.
 ---
 
 This guide documents the **`ssh-jump`** bastion VM setup used to reach `mini-pc-k8` remotely over WAN via SSH `ProxyJump` without exposing the `main` subnet directly to the internet or relying on manual WireGuard toggling.
@@ -12,126 +12,102 @@ This guide documents the **`ssh-jump`** bastion VM setup used to reach `mini-pc-
 ```mermaid
 flowchart LR
   FW16_WAN["framework16 (WAN)"] -->|"<name>.duckdns.org:<custom-wan-port>"| UNIFI_PF["UniFi WAN Port Forward (TCP)"]
-  UNIFI_PF -->|"Forward :22 (server VLAN)"| BASTION["ssh-jump (server VLAN)"]
+  UNIFI_PF -->|"Forward :2222 (server VLAN)"| BASTION["ssh-jump (server VLAN)"]
   BASTION -->|"UniFi Allow: TCP :22 only"| K8["mini-pc-k8 (main VLAN)"]
   BASTION -.->|"UniFi Block: all other main traffic"| MAIN["main VLAN (all other hosts)"]
-  LAN_CLIENTS["framework16 / mini-pc-k8 (main VLAN)"] -->|"LAN SSH (full admin shell)"| BASTION
+  LAN_CLIENTS["framework16 / mini-pc-k8 (main VLAN)"] -->|"LAN SSH :22 (admin + deploy)"| BASTION
 ```
 
 ### Design Rationale
 
 - **No WAN exposure on `main`:** All WAN SSH ingress terminates on `ssh-jump` inside the `server` subnet where UniFi IPS/IDS is active.
+- **Two-port separation (`22` LAN / `2222` WAN):** Port `22` is reachable only on LAN (used for `ssh ssh-jump`, `just deploy ssh-jump`, and `update-homelab`) and is never forwarded from WAN. UniFi forwards WAN ingress strictly to port `2222`, which is unconditionally locked down by `Match LocalPort 2222` in `hosts/ssh-jump/default.nix` — keeping LAN CIDR rules completely out of this public repository.
 - **Hypervisor isolation:** Running `ssh-jump` as a dedicated KVM virtual machine (rather than sharing an LXC host kernel or NAS container) provides a separate guest kernel boundary with zero NAS mounts or application credentials.
 - **End-to-end SSH encryption:** `ProxyJump` opens a raw TCP forward (`direct-tcpip`) through `ssh-jump` and negotiates a separate inner SSH session directly between `framework16` and `mini-pc-k8`. Private SSH keys never leave `framework16`, and `ssh-jump` cannot inspect inner session traffic.
-- **Separated agenix trust:** `ssh-jump`'s host key lives under `keys.externalHosts` in `secrets/keys.nix` (outside `keys.agenix` and `allKeys`), so agenix secrets are never encrypted to the bastion VM.
+- **Separated agenix trust:** `ssh-jump`'s host key lives under `keys.systems."ssh-jump"` (outside `keys.agenix.systems`), so `secrets/secrets.nix`'s `allKeys` never encrypts agenix secrets to the bastion VM.
 
 ---
 
-## 2. Proxmox VM Provisioning (`ssh-jump`)
+## 2. Proxmox VM Provisioning & `nixos-anywhere` Bootstrap
 
-Create a minimal **Debian** VM on Proxmox using the latest `debian-*-amd64-netinst.iso` from [Debian CD Images](https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/).
+Provision the VM with **UEFI (OVMF)** and Disko-compatible VirtIO-SCSI storage so `modules/profiles/proxmox-vm/` can boot and partition `/dev/sda` declaratively.
 
 ### VM Hardware Settings
 
-| Setting         | Value                                                 |
-| :-------------- | :---------------------------------------------------- |
-| **Name**        | `ssh-jump`                                            |
-| **System**      | Machine `q35`, SCSI Controller `VirtIO SCSI single`   |
-| **QEMU Agent**  | Enabled (`qemu-guest-agent` installed in guest)       |
-| **Disk**        | `8 GiB` on `SCSI`, **Discard** enabled (thin storage) |
-| **CPU**         | `1` core, Type `host`                                 |
-| **Memory**      | `1024 MiB`, **Ballooning Device** enabled             |
-| **Network**     | Bridge tagged to `server` VLAN, Model `VirtIO`        |
-| **Boot Option** | **Start at boot**: `Yes`                              |
+| Setting          | Value                                                                     |
+| :--------------- | :------------------------------------------------------------------------ |
+| **VM ID / Name** | `217` / `ssh-jump` (VM ID matches static IPv4 host octet `.217`)          |
+| **BIOS / EFI**   | `OVMF (UEFI)`, EFI Disk added with **Pre-Enroll Keys** disabled           |
+| **System**       | Machine `q35`, SCSI Controller `VirtIO SCSI single`                       |
+| **Serial Port**  | `serial0: socket` (matches `console=ttyS0,115200n8`)                      |
+| **QEMU Agent**   | Enabled (`qemu-guest-agent` enabled via `proxmox-vm`)                     |
+| **Disk**         | `16 GiB` on `scsi0`, **Discard** and **SSD emulation** enabled            |
+| **CPU**          | `1` core, Type `host`                                                     |
+| **Memory**       | `1024 MiB` runtime (`2048 MiB` temporarily during install), Ballooning on |
+| **Network**      | Bridge tagged to `server` VLAN, Model `VirtIO`                            |
+| **Boot Option**  | **Start at boot**: `Yes`                                                  |
 
-### Installer & Base Setup
+### Provisioning Steps
 
-1. Run the Debian non-graphical **Install**:
-   - **Hostname:** `ssh-jump`
-   - **Primary user:** `ssh-jump`
-   - **Software selection (`tasksel`):** Uncheck desktop environments and keep **only** `SSH server` and `standard system utilities`.
-2. Assign `ssh-jump` a **Fixed IP** (`<bastion-ip>`) on the `server` VLAN in UniFi and add a local DNS `Host (A)` record for `ssh-jump.home.arpa`, then reboot or renew DHCP.
-3. Debian skips `sudo` when a root password is set during install. Open the Proxmox **Console**, switch to root, and install `sudo`, `qemu-guest-agent`, and automatic security updates:
-   ```bash
-   su -
-   apt update && apt install -y sudo qemu-guest-agent unattended-upgrades
-   usermod -aG sudo ssh-jump
-   dpkg-reconfigure -plow unattended-upgrades
+1. Reserve a temporary DHCP scratch range on the `server` VLAN (e.g. `.240–.254`) so the installer ISO receives an IPv4 address without conflicting with static server IPs; `hosts/ssh-jump/default.nix` declaratively sets static `192.168.50.217/24` (`custom.proxmoxVm.network`) on the installed system. Point UniFi Local DNS `ssh-jump.home.arpa` at `192.168.50.217`.
+2. Boot the VM from your custom NixOS `installer` ISO (`just build-iso`), which already pre-authorizes your fleet SSH keys for `root`.
+3. From `mini-pc-k8` (inside `~/nix-config`), run `nixos-anywhere` to partition `/dev/sda` via Disko and install `nixosConfigurations.ssh-jump`:
+   ```fish
+   nix run github:nix-community/nixos-anywhere -- --flake .#ssh-jump --target-host root@<bastion-ip>
    ```
-   Select **Yes** to enable unattended security upgrades, then log out and back in.
-4. Once all SSH and WAN tests below pass, eject the Debian ISO (`Hardware -> CD/DVD Drive -> Do not use any media`) and take a clean Proxmox **Snapshot** (e.g., `bastion-verified`).
+4. Once `ssh-jump` reboots onto `/dev/sda`:
+   - Inspect its newly generated ECDSA P-384 host key (`ssh-keyscan -t ecdsa ssh-jump.home.arpa`), add it to `keys.systems."ssh-jump"` in `secrets/keys.nix`, and remove `externalHosts."ssh-jump"`.
+   - Rebuild your workstations (`nrs`) so `knownHosts` pins the new host key.
+5. Eject the installer ISO (`Hardware -> CD/DVD Drive -> Do not use any media`) and take a clean Proxmox **Snapshot** (e.g., `bastion-verified`).
 
 ---
 
-## 3. Bastion SSH Hardening (`ssh-jump`)
+## 3. Declarative Bastion SSH Hardening (`hosts/ssh-jump/default.nix`)
 
-### Authorized Keys (`~/.ssh/authorized_keys`)
+Base SSH server hardening (`PasswordAuthentication = false`, `PermitRootLogin = "no"`, `AllowUsers = [ username ]`, ECDSA P-384 + Ed25519 host keys, and authorized user keys from `secrets/keys.nix`) comes from `modules/core/ssh.nix`. Host-specific bastion rules live in `hosts/ssh-jump/default.nix`:
 
-List each machine's public key from `secrets/keys.nix` **once** (avoid duplicate-key entries with differing `from=` clauses, because OpenSSH can reject authentication immediately when the first matching key's `from=` constraint fails instead of falling through). WAN forwarding restrictions are enforced by `Match Address` in `sshd_config` instead.
+```nix
+{
+  custom.proxmoxVm.network = {
+    address = "192.168.50.217/24";
+    gateway = "192.168.50.1";
+    dns = [ "192.168.50.1" ];
+    domains = [ "home.arpa" ];
+  };
 
-Push both keys from `mini-pc-k8` (Fish shell):
+  services.openssh = {
+    openFirewall = true;
+    ports = [
+      22
+      2222
+    ];
+    settings = {
+      AllowTcpForwarding = "local";
+      X11Forwarding = false;
+      AllowAgentForwarding = false;
+      GatewayPorts = "no";
+      PermitTunnel = "no";
+      LogLevel = "VERBOSE";
+    };
+    extraConfig = ''
+      Match LocalPort 2222
+        PermitTTY no
+        ForceCommand /run/current-system/sw/bin/nologin
+        PermitOpen mini-pc-k8.home.arpa:22
+      Match All
+    '';
+  };
+}
+```
+
+Validate the compiled SSH daemon configuration against both listener ports directly on `ssh-jump`:
 
 ```fish
-printf '%s\n' \
-  '<framework16-pubkey> framework16' \
-  'from="<main-vlan-cidr>" <mini-pc-k8-pubkey> mini-pc-k8' \
-  | ssh ssh-jump@ssh-jump.home.arpa 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat > ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
-```
+# Locked WAN port 2222 -> expect: permittty no, forcecommand /run/current-system/sw/bin/nologin, permitopen mini-pc-k8.home.arpa:22
+ssh ssh-jump 'sudo sshd -T -C user=ssh-jump,lport=2222 | grep -E "^(permittty|forcecommand|permitopen|allowtcpforwarding) "'
 
-- `framework16`: Allowed from both LAN (`<main-vlan-cidr>`) and WAN; WAN sessions are locked down by `sshd_config`.
-- `mini-pc-k8`: Restricted to `<main-vlan-cidr>` LAN only for bastion maintenance.
-
-### Host Key (ECDSA P-384)
-
-Debian generates a 256-bit ECDSA host key by default. Regenerate `/etc/ssh/ssh_host_ecdsa_key` at 384 bits before pinning `externalHosts."ssh-jump"` in `secrets/keys.nix`:
-
-```bash
-sudo rm -f /etc/ssh/ssh_host_ecdsa_key*
-sudo ssh-keygen -t ecdsa -b 384 -N "" -f /etc/ssh/ssh_host_ecdsa_key
-sudo systemctl reload ssh
-cat /etc/ssh/ssh_host_ecdsa_key.pub
-```
-
-### Daemon Configuration (`/etc/ssh/sshd_config.d/00-bastion.conf`)
-
-Name the drop-in `00-bastion.conf` so it takes precedence under OpenSSH's first-match-wins evaluation, and terminate the `Match Address` block with `Match All` so conditional directives do not bleed into Debian's main `/etc/ssh/sshd_config`.
-
-> [!NOTE]
-> Run `sudo -v` before piping a heredoc into `sudo tee` so `sudo` does not consume the first line of the heredoc as its password prompt.
-
-```bash
-sudo -v
-sudo tee /etc/ssh/sshd_config.d/00-bastion.conf > /dev/null << 'EOF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-AuthenticationMethods publickey
-PermitRootLogin no
-AllowUsers ssh-jump
-AllowTcpForwarding yes
-X11Forwarding no
-AllowAgentForwarding no
-MaxAuthTries 3
-LoginGraceTime 20
-LogLevel VERBOSE
-
-Match Address *,!<main-vlan-cidr>
-    PermitTTY no
-    ForceCommand /usr/sbin/nologin
-    PermitOpen mini-pc-k8.home.arpa:22
-Match All
-EOF
-
-sudo sshd -t && sudo systemctl reload ssh
-```
-
-Validate the compiled configuration against both simulated WAN and LAN client addresses:
-
-```bash
-# Simulated WAN IP -> expect: permittty no, forcecommand /usr/sbin/nologin, permitopen mini-pc-k8.home.arpa:22
-sudo sshd -T -C user=ssh-jump,addr=203.0.113.10,host=external | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
-
-# Simulated LAN IP -> expect: permittty yes, forcecommand none, permitopen any
-sudo sshd -T -C user=ssh-jump,addr=<desktop-ip>,host=lan | grep -E '^(permittty|forcecommand|permitopen|allowtcpforwarding) '
+# LAN admin port 22 -> expect: permittty yes, forcecommand none, permitopen any
+ssh ssh-jump 'sudo sshd -T -C user=ssh-jump,lport=22 | grep -E "^(permittty|forcecommand|permitopen|allowtcpforwarding) "'
 ```
 
 ---
@@ -148,7 +124,7 @@ Under **Settings -> Policy Engine / Routing -> Port Forwarding**:
 | **From**         | `Any`                                                                                                    |
 | **Port**         | `<custom-wan-port>` (random 5-digit port in `20000-60000`, not `22` or common alt-SSH ports like `2222`) |
 | **Forward IP**   | `<bastion-ip>`                                                                                           |
-| **Forward Port** | `22`                                                                                                     |
+| **Forward Port** | `2222`                                                                                                   |
 | **Protocol**     | `TCP`                                                                                                    |
 
 ### Inter-VLAN Containment (`Settings -> Policy Table -> Create New Policy -> Firewall`)
@@ -176,21 +152,22 @@ Isolate `ssh-jump` so even a worst-case bastion compromise can only initiate TCP
 
 ## 5. NixOS & Agenix Fleet Wiring
 
-Fleet SSH integration lives declaratively across four files:
+Fleet SSH integration lives declaratively across five files:
 
-- **`secrets/keys.nix`**: Stores `ssh-jump`'s host key under `externalHosts."ssh-jump"` (separate from `agenix` so `secrets/secrets.nix`'s `allKeys` never encrypts secrets to the bastion).
-- **`modules/core/ssh.nix`**:
-  - Configures `services.openssh.hostKeys` (384-bit ECDSA and legacy Ed25519 for agenix/fallback), authorizes primary ECDSA P-384 and legacy Ed25519 user keys (`keys.users` and `keys.agenix.users`), and hardens `services.openssh.settings` across all NixOS hosts (`AuthenticationMethods = "publickey"`, `PermitRootLogin = "no"`, `AllowUsers = [ username ]`, `MaxAuthTries = 3`, `LoginGraceTime = 20`).
-- **`modules/profiles/workstation/ssh.nix`**:
-  - Adds `Host ssh-jump` (`ssh-jump.home.arpa`, `User ssh-jump`, `HostKeyAlias ssh-jump`) alongside the other homelab `keys.externalHosts` entries and NixOS fleet hosts (`hosts`) to workstation `programs.ssh.extraConfig` and pins their host keys in `programs.ssh.knownHosts` (guarded via `keys.externalHosts or { }` for clean `./adopt.sh` compatibility).
-- **`hosts/framework16/config.nix`**: Decrypts `secrets/ssh-jump-fw16.age` to `/run/agenix/ssh-jump-fw16` (`owner = username; group = "users"; mode = "0400";`) and prepends `Include /run/agenix/ssh-jump-fw16` with `lib.mkBefore` so `jump-home` and `k8-wan` sit outside preceding `Host` blocks.
-- **`secrets/ssh-jump-fw16.age`**: Stores `Host jump-home` (`<name>.duckdns.org:<custom-wan-port>`) and `Host k8-wan` (`ProxyJump jump-home`); see [Secret Management with Agenix](/nix-config/secrets/#5-wan-ssh-bastion-config-ssh-jump-fw16age) for the exact template.
+- **`secrets/keys.nix`**: Stores `ssh-jump`'s host key under `systems."ssh-jump"` (separate from `keys.agenix.systems` so `secrets/secrets.nix`'s `allKeys` never encrypts agenix secrets to the bastion).
+- **`modules/core/ssh.nix`**: Configures `services.openssh.hostKeys` (384-bit ECDSA and legacy Ed25519), authorizes primary ECDSA P-384 and legacy Ed25519 user keys (`keys.users` and `keys.agenix.users`), and hardens `services.openssh.settings` across all NixOS hosts (`AuthenticationMethods = "publickey"`, `PermitRootLogin = "no"`, `AllowUsers = [ username ]`, `MaxAuthTries = 3`, `LoginGraceTime = 20`).
+- **`modules/profiles/workstation/ssh.nix`**: Adds `Host ssh-jump` (`HostName ssh-jump.home.arpa`, `User ssh-jump`, `HostKeyAlias ssh-jump`) alongside the other homelab `hosts` / `keys.externalHosts` entries to workstation `programs.ssh.extraConfig` and pins their host keys in `programs.ssh.knownHosts`.
+- **`hosts/ssh-jump/default.nix`**: Sets static IPv4 `192.168.50.217/24` via `custom.proxmoxVm.network`, opens ports `22` and `2222`, and applies the `Match LocalPort 2222` bastion lockdown (`modules/profiles/proxmox-vm/` provides passwordless wheel `sudo`, VirtIO support, `systemd-networkd` DHCP/static IPv4 networking, `qemu-guest-agent`, and Disko).
+- **`hosts/framework16/config.nix` & `secrets/ssh-jump-fw16.age`**: Decrypts `/run/agenix/ssh-jump-fw16` (`0400` user-owned), prepends `Include /run/agenix/ssh-jump-fw16`, and defines `Host jump-home` (`<name>.duckdns.org:<custom-wan-port>`) + `Host k8-wan` (`ProxyJump jump-home`); see [Secret Management with Agenix](/nix-config/secrets/#5-wan-ssh-bastion-config-ssh-jump-fw16age) for the exact template.
 
-### Daily Usage
+### Daily Usage & Remote Deployments
 
 ```fish
-# From either machine on LAN (full admin shell on the bastion)
+# From either workstation on LAN (admin shell on port 22)
 ssh ssh-jump
+
+# Deploy NixOS changes to ssh-jump from mini-pc-k8
+just deploy ssh-jump     # or via fleet updater: update-homelab ssh-jump
 
 # From framework16 anywhere on WAN (ProxyJump straight into mini-pc-k8)
 ssh k8-wan
@@ -230,5 +207,5 @@ ssh k8-wan hostname
 ### 3. Audit Bastion SSH Logs
 
 ```fish
-ssh -t ssh-jump 'sudo journalctl -u ssh -n 20 --no-pager'
+ssh ssh-jump 'sudo journalctl -u sshd -n 20 --no-pager'
 ```

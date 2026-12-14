@@ -189,9 +189,10 @@ scaffold_host() {
     mkdir -p "$ref_dir"
     [ -d "$SCRIPT_DIR/hosts/framework16" ] && mv "$SCRIPT_DIR/hosts/framework16" "$ref_dir/"
     [ -d "$SCRIPT_DIR/hosts/mini-pc-k8" ] && mv "$SCRIPT_DIR/hosts/mini-pc-k8" "$ref_dir/"
+    [ -d "$SCRIPT_DIR/hosts/ssh-jump" ] && mv "$SCRIPT_DIR/hosts/ssh-jump" "$ref_dir/"
   else
-    echo "==> Removing author's host directories (framework16, mini-pc-k8)..."
-    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8"
+    echo "==> Removing author's host directories (framework16, mini-pc-k8, ssh-jump)..."
+    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8" "$SCRIPT_DIR/hosts/ssh-jump"
   fi
 
   local target_host_dir="$SCRIPT_DIR/hosts/$host_name"
@@ -375,6 +376,7 @@ let
 
   hosts = {
     ${host_name} = {
+      role = "workstation";
       username = "${user_name}";
 
       extraModules = [
@@ -415,6 +417,11 @@ let
     ./modules/wireless
   ];
 
+  roleModules = {
+    workstation = workstationModules;
+    server = [ ./modules/profiles/proxmox-vm ];
+  };
+
 in
 {
   # Expose hosts for Bash
@@ -429,6 +436,9 @@ in
   nixosConfigurations =
     (nixpkgs.lib.mapAttrs (
       name: info:
+      let
+        role = info.role or "workstation";
+      in
       nixpkgs.lib.nixosSystem {
         specialArgs = {
           inherit inputs;
@@ -439,11 +449,11 @@ in
 
         modules =
           coreModules
-          ++ workstationModules
+          ++ roleModules.\${role}
           ++ [
             ./hosts/\${name}
           ]
-          ++ info.extraModules;
+          ++ (info.extraModules or [ ]);
       }
     ) hosts)
     // {

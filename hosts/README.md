@@ -9,11 +9,12 @@ This directory contains host-specific configurations for individual machines. Ph
 
 ## Active Hosts
 
-| Host              | Description                | Architecture / Hardware                                                                                                | Files                                                                                                                                                                                                  |
-| :---------------- | :------------------------- | :--------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`framework16`** | Primary workstation laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM), LUKS TPM2 encryption, Lanzaboote Secure Boot, 100GB hibernation swap | [`default.nix`](./framework16/default.nix), [`disko.nix`](./framework16/disko.nix), [`hardware-configuration.nix`](./framework16/hardware-configuration.nix), [`config.nix`](./framework16/config.nix) |
-| **`mini-pc-k8`**  | HTPC / Living room desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM), unencrypted Btrfs, custom ALSA profile, `flake-update-verifier`    | [`default.nix`](./mini-pc-k8/default.nix), [`disko.nix`](./mini-pc-k8/disko.nix), [`hardware-configuration.nix`](./mini-pc-k8/hardware-configuration.nix), [`config.nix`](./mini-pc-k8/config.nix)     |
-| **`installer`**   | Custom Live ISO            | Generic x86_64 installer (`installer.local`), mDNS, pre-baked SSH keys, `install-nixos`                                | [`default.nix`](./installer/default.nix), [`install-nixos.nix`](./installer/install-nixos.nix), [`outputs.nix`](./installer/outputs.nix), [`README.md`](./installer/README.md)                         |
+| Host              | Description                | Architecture / Hardware                                                                                                             | Files                                                                                                                                                                                                  |
+| :---------------- | :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`framework16`** | Primary workstation laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM), LUKS TPM2 encryption, Lanzaboote Secure Boot, 100GB hibernation swap              | [`default.nix`](./framework16/default.nix), [`disko.nix`](./framework16/disko.nix), [`hardware-configuration.nix`](./framework16/hardware-configuration.nix), [`config.nix`](./framework16/config.nix) |
+| **`mini-pc-k8`**  | HTPC / Living room desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM), unencrypted Btrfs, custom ALSA profile, `flake-update-verifier`                 | [`default.nix`](./mini-pc-k8/default.nix), [`disko.nix`](./mini-pc-k8/disko.nix), [`hardware-configuration.nix`](./mini-pc-k8/hardware-configuration.nix), [`config.nix`](./mini-pc-k8/config.nix)     |
+| **`ssh-jump`**    | WAN SSH bastion VM         | Proxmox KVM guest (VM ID `217`, `role = "server"`, `192.168.50.217/24`), shared `proxmox-vm` Disko/hardware, locked WAN port `2222` | [`default.nix`](./ssh-jump/default.nix)                                                                                                                                                                |
+| **`installer`**   | Custom Live ISO            | Generic x86_64 installer (`installer.local`), mDNS, pre-baked SSH keys, `install-nixos`                                             | [`default.nix`](./installer/default.nix), [`install-nixos.nix`](./installer/install-nixos.nix), [`outputs.nix`](./installer/outputs.nix), [`README.md`](./installer/README.md)                         |
 
 ---
 
@@ -56,14 +57,16 @@ hosts/<hostname>/
 
 ## Connection to `outputs.nix`
 
-Every physical host is declared in the `hosts` set in [`outputs.nix`](../outputs.nix) (while `installer` is declared separately under `nixosConfigurations.installer`):
+Every physical or virtual host is declared in the `hosts` set in [`outputs.nix`](../outputs.nix) (while `installer` is declared separately under `nixosConfigurations.installer`):
 
 ```nix
 <hostname> = {
+  role = "workstation"; # "workstation" (default) or "server" (Proxmox VM base)
   username = "<user_name>";
+  # domain = "home.arpa"; # Optional DNS domain (defaults to "local" mDNS)
 
   extraModules = [
-    # Form-factor system profile (e.g. laptop or desktop)
+    # Form-factor system profile (e.g. laptop or desktop; server hosts receive modules/profiles/proxmox-vm automatically)
     ./modules/profiles/workstation/laptop
 
     # Hardware tuning via nixos-hardware:
@@ -72,6 +75,9 @@ Every physical host is declared in the `hosts` set in [`outputs.nix`](../outputs
   ];
 };
 ```
+
+> [!NOTE]
+> Headless Proxmox VM hosts (`role = "server"`) automatically inherit [`modules/profiles/proxmox-vm/`](../modules/profiles/proxmox-vm/) (shared `nixpkgs.hostPlatform`, VirtIO initrd modules, `systemd-networkd` DHCP / optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, and `ext4` Disko layout), so `hosts/<vm>/` only needs its unique service and static network configuration without per-VM `hardware-configuration.nix` or `disko.nix` boilerplate.
 
 ---
 

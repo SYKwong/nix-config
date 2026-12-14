@@ -2,6 +2,7 @@
   pkgs,
   hostname,
   username,
+  hosts ? { },
   ...
 }:
 
@@ -153,6 +154,7 @@ let
       pkgs
       hostname
       username
+      hosts
       config_path
       logHelpers
       noctaliaGitSyncRefreshHelper

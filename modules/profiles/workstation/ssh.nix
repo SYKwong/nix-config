@@ -24,20 +24,34 @@ let
     in
     lib.unique (autoAliases ++ (info.aliases or [ ]));
 
-  hostConfigs = lib.concatLines (
-    lib.mapAttrsToList (name: info: ''
-      Host ${
-        lib.concatStringsSep " " (
-          [
-            name
-            "${name}.local"
-          ]
-          ++ (getHostAliases name info)
-        )
-      }
-        User ${info.username}
-    '') hosts
-  );
+  renderHostConfig =
+    name: info:
+    let
+      domain = info.domain or "local";
+      aliases = getHostAliases name info;
+    in
+    if domain == "local" then
+      ''
+        Host ${
+          lib.concatStringsSep " " (
+            [
+              name
+              "${name}.local"
+            ]
+            ++ aliases
+          )
+        }
+          User ${info.username}
+      ''
+    else
+      ''
+        Host ${lib.concatStringsSep " " ([ name ] ++ aliases)}
+          HostName ${name}.${domain}
+          User ${info.username}
+          HostKeyAlias ${name}
+      '';
+
+  hostConfigs = lib.concatLines (lib.mapAttrsToList renderHostConfig hosts);
 
   externalHostDefs = {
     docker = {
@@ -49,10 +63,6 @@ let
       user = "root";
       aliases = [ "pve" ];
     };
-    "ssh-jump" = {
-      hostName = "ssh-jump.home.arpa";
-      user = "ssh-jump";
-    };
     truenas = {
       hostName = "truenas.home.arpa";
       user = "truenas_admin";
@@ -63,7 +73,9 @@ let
     };
   };
 
-  activeExternalHosts = lib.filterAttrs (name: _: externalHosts ? ${name}) externalHostDefs;
+  activeExternalHostConfigs = lib.filterAttrs (
+    name: _: (externalHosts ? ${name}) && !(hosts ? ${name})
+  ) externalHostDefs;
 
   externalHostConfigs = lib.concatLines (
     lib.mapAttrsToList (name: info: ''
@@ -71,21 +83,31 @@ let
         HostName ${info.hostName}
         User ${info.user}
         HostKeyAlias ${name}
-    '') activeExternalHosts
+    '') activeExternalHostConfigs
   );
 
-  knownHostEntries = lib.mapAttrs (name: key: {
-    publicKey = key;
-    extraHostNames = [
-      "${name}.local"
-    ]
-    ++ (lib.optionals (hosts ? ${name}) (getHostAliases name hosts.${name}));
-  }) effectiveSystemKeys;
+  knownHostEntries = lib.mapAttrs (
+    name: key:
+    let
+      domain = hosts.${name}.domain or "local";
+    in
+    {
+      publicKey = key;
+      extraHostNames = [
+        "${name}.${domain}"
+      ]
+      ++ (lib.optionals (hosts ? ${name}) (getHostAliases name hosts.${name}));
+    }
+  ) effectiveSystemKeys;
+
+  activeExternalKnownHosts = lib.filterAttrs (
+    name: _: (externalHosts ? ${name}) && !(effectiveSystemKeys ? ${name})
+  ) externalHostDefs;
 
   externalKnownHosts = lib.mapAttrs (name: info: {
     publicKey = externalHosts.${name};
     extraHostNames = [ info.hostName ] ++ (info.aliases or [ ]);
-  }) activeExternalHosts;
+  }) activeExternalKnownHosts;
 in
 {
   programs.ssh = {
