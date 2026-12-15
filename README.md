@@ -11,14 +11,14 @@ Declarative multi-host **NixOS** and **Home Manager** configuration fleet managi
 
 ## Active Fleet
 
-| Host              | Form Factor        | Hardware                                            | Highlights                                                  | Config                                      |
-| :---------------- | :----------------- | :-------------------------------------------------- | :---------------------------------------------------------- | :------------------------------------------ |
-| **`framework16`** | Workstation Laptop | Framework Laptop 16 (Ryzen 7840HS, 96GB RAM)        | LUKS + TPM2, Lanzaboote Secure Boot, 100GB swap hibernation | [`hosts/framework16`](./hosts/framework16/) |
-| **`mini-pc-k8`**  | Living Room HTPC   | GMKtec NucBox K8 Plus (Ryzen 8845HS, 64GB RAM)      | Btrfs, custom ALSA profile, flake update verifier           | [`hosts/mini-pc-k8`](./hosts/mini-pc-k8/)   |
-| **`apps`**        | Proxmox Server VM  | Headless KVM guest (VM `50020`, `home.arpa`)        | Podman + Docker socket, native Glance & `glance-helper`     | [`hosts/apps`](./hosts/apps/)               |
-| **`proxy`**       | Proxmox Server VM  | Headless KVM guest (VM `50002`, `home.arpa`)        | Native Nginx + ACME DNS-01 TLS + `cloudflare-ddns`          | [`hosts/proxy`](./hosts/proxy/)             |
-| **`runner`**      | Proxmox Server VM  | Headless KVM guest (VM `50030`, `home.arpa`)        | Podman + Docker socket, native `gitlab-runner`              | [`hosts/runner`](./hosts/runner/)           |
-| **`ssh-jump`**    | Proxmox Server VM  | Headless KVM guest (`role = "server"`, `home.arpa`) | Two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion   | [`hosts/ssh-jump`](./hosts/ssh-jump/)       |
+| Host              | Form Factor        | Hardware                                            | Highlights                                                     | Config                                      |
+| :---------------- | :----------------- | :-------------------------------------------------- | :------------------------------------------------------------- | :------------------------------------------ |
+| **`framework16`** | Workstation Laptop | Framework Laptop 16 (Ryzen 7840HS, 96GB RAM)        | LUKS + TPM2, Lanzaboote Secure Boot, 100GB swap hibernation    | [`hosts/framework16`](./hosts/framework16/) |
+| **`mini-pc-k8`**  | Living Room HTPC   | GMKtec NucBox K8 Plus (Ryzen 8845HS, 64GB RAM)      | Btrfs, custom ALSA profile, flake update verifier              | [`hosts/mini-pc-k8`](./hosts/mini-pc-k8/)   |
+| **`apps`**        | Proxmox Server VM  | Headless KVM guest (VM `50020`, `home.arpa`)        | Podman + Docker socket, native Glance, `glance-helper` & Gatus | [`hosts/apps`](./hosts/apps/)               |
+| **`proxy`**       | Proxmox Server VM  | Headless KVM guest (VM `50002`, `home.arpa`)        | Native Nginx + ACME DNS-01 TLS + `cloudflare-ddns`             | [`hosts/proxy`](./hosts/proxy/)             |
+| **`runner`**      | Proxmox Server VM  | Headless KVM guest (VM `50030`, `home.arpa`)        | Podman + Docker socket, native `gitlab-runner`                 | [`hosts/runner`](./hosts/runner/)           |
+| **`ssh-jump`**    | Proxmox Server VM  | Headless KVM guest (`role = "server"`, `home.arpa`) | Two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      | [`hosts/ssh-jump`](./hosts/ssh-jump/)       |
 
 ---
 

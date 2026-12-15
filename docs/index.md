@@ -95,11 +95,11 @@ just logs flake-update-verifier.service
 
 ## Active Fleet Inventory
 
-| Host                                    | Role                       | Hardware                                           | Key Technologies                                                                       |
-| :-------------------------------------- | :------------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| **[`framework16`](/nix-config/hosts/)** | Primary Workstation Laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM)   | LUKS + TPM2, Lanzaboote Secure Boot, Btrfs + Swap Hibernation                          |
-| **[`mini-pc-k8`](/nix-config/hosts/)**  | HTPC / Living Room Desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM) | Btrfs, Custom ALSA profile, Flake update verifier                                      |
-| **[`apps`](/nix-config/hosts/)**        | Homelab Application VM     | Proxmox KVM guest (VM `50020`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native Glance & `glance-helper`   |
-| **[`proxy`](/nix-config/hosts/)**       | Edge Reverse Proxy & DDNS  | Proxmox KVM guest (VM `50002`, `home.arpa`)        | Shared `proxmox-vm` profile, native `nginx`, `security.acme` DNS-01, `cloudflare-ddns` |
-| **[`runner`](/nix-config/hosts/)**      | GitLab Runner Build VM     | Proxmox KVM guest (VM `50030`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native `gitlab-runner`            |
-| **[`ssh-jump`](/nix-config/hosts/)**    | WAN SSH Bastion VM         | Proxmox KVM guest (VM `217`, `home.arpa`)          | Shared `proxmox-vm` profile, two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion |
+| Host                                    | Role                       | Hardware                                           | Key Technologies                                                                            |
+| :-------------------------------------- | :------------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| **[`framework16`](/nix-config/hosts/)** | Primary Workstation Laptop | Framework Laptop 16 (AMD Ryzen 7840HS, 96GB RAM)   | LUKS + TPM2, Lanzaboote Secure Boot, Btrfs + Swap Hibernation                               |
+| **[`mini-pc-k8`](/nix-config/hosts/)**  | HTPC / Living Room Desktop | GMKtec NucBox K8 Plus (AMD Ryzen 8845HS, 64GB RAM) | Btrfs, Custom ALSA profile, Flake update verifier                                           |
+| **[`apps`](/nix-config/hosts/)**        | Homelab Application VM     | Proxmox KVM guest (VM `50020`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native Glance, `glance-helper` & Gatus |
+| **[`proxy`](/nix-config/hosts/)**       | Edge Reverse Proxy & DDNS  | Proxmox KVM guest (VM `50002`, `home.arpa`)        | Shared `proxmox-vm` profile, native `nginx`, `security.acme` DNS-01, `cloudflare-ddns`      |
+| **[`runner`](/nix-config/hosts/)**      | GitLab Runner Build VM     | Proxmox KVM guest (VM `50030`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native `gitlab-runner`                 |
+| **[`ssh-jump`](/nix-config/hosts/)**    | WAN SSH Bastion VM         | Proxmox KVM guest (VM `217`, `home.arpa`)          | Shared `proxmox-vm` profile, two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      |
