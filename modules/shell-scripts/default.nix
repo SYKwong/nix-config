@@ -149,6 +149,20 @@ let
       '';
     };
 
+  buildNixosRebootReasonsSnippet = targetDir: ''
+    reboot_reasons=""
+    for boot_part in kernel initrd kernel-modules firmware; do
+      booted_path="/run/booted-system/$boot_part"
+      target_path="${targetDir}/$boot_part"
+      if [ -e "$booted_path" ] && [ -e "$target_path" ] && [ "$(readlink -f "$booted_path")" != "$(readlink -f "$target_path")" ]; then
+        reboot_reasons="''${reboot_reasons:+$reboot_reasons, }$boot_part"
+      fi
+    done
+    if [ -f /run/booted-system/kernel-params ] && [ -f "${targetDir}/kernel-params" ] && ! cmp -s /run/booted-system/kernel-params "${targetDir}/kernel-params"; then
+      reboot_reasons="''${reboot_reasons:+$reboot_reasons, }kernel-params"
+    fi
+  '';
+
   common = {
     inherit
       pkgs
@@ -157,6 +171,7 @@ let
       hosts
       config_path
       logHelpers
+      buildNixosRebootReasonsSnippet
       noctaliaGitSyncRefreshHelper
       bwrapMaskSecrets
       mkSafeNodeSandbox

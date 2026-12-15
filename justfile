@@ -9,9 +9,36 @@ switch:
 boot:
     sudo nixos-rebuild boot --flake ".#$(hostname)"
 
-# Build locally and deploy a remote NixOS host configuration
+# Build locally, deploy a remote NixOS host, and check if a reboot is needed
 deploy host:
+    #!/usr/bin/env bash
+    set -euo pipefail
     nixos-rebuild switch --flake ".#{{ host }}" --target-host "{{ host }}" --sudo
+    if ! reasons=$(
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "{{ host }}" '
+            reasons=""
+            for boot_part in kernel initrd kernel-modules firmware; do
+                booted_path="/run/booted-system/$boot_part"
+                current_path="/run/current-system/$boot_part"
+                if [ -e "$booted_path" ] && [ -e "$current_path" ] && [ "$(readlink -f "$booted_path")" != "$(readlink -f "$current_path")" ]; then
+                    reasons="${reasons:+$reasons, }$boot_part"
+                fi
+            done
+            if [ -f /run/booted-system/kernel-params ] && [ -f /run/current-system/kernel-params ] && ! cmp -s /run/booted-system/kernel-params /run/current-system/kernel-params; then
+                reasons="${reasons:+$reasons, }kernel-params"
+            fi
+            printf "%s\n" "$reasons"
+        '
+    ); then
+        printf '==> [WARN] Deployed %s, but failed to check pending reboot status.\n' "{{ host }}" >&2
+        exit 0
+    fi
+    if [ -n "$reasons" ]; then
+        printf '\n==> [NOTICE] %s requires a reboot to apply: %s\n' "{{ host }}" "$reasons"
+        printf '    Run: update-homelab -r %s\n' "{{ host }}"
+    else
+        printf '==> [OK] %s: No reboot required.\n' "{{ host }}"
+    fi
 
 # Format and lint repository via treefmt-nix
 format:

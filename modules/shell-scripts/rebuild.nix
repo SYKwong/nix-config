@@ -4,6 +4,7 @@
   username,
   config_path,
   logHelpers,
+  buildNixosRebootReasonsSnippet,
   noctaliaGitSyncRefreshHelper,
   ...
 }:
@@ -14,6 +15,7 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.binutils
     pkgs.coreutils
+    pkgs.diffutils
     pkgs.gawk
     pkgs.git
     pkgs.gnugrep
@@ -61,22 +63,31 @@ pkgs.writeShellApplication {
     rm -f "/home/${username}/.gemini/antigravity-cli/settings.json.backup"
 
     log_info "Activating configuration live..."
+    LIVE_SWITCH_FAILED=false
     if /nix/var/nix/profiles/system/bin/switch-to-configuration switch; then
       log_success "Live switch succeeded."
       refresh_noctalia_git_sync
     else
       log_warn "Live switch failed. Boot entry is saved and changes will apply on next reboot."
+      LIVE_SWITCH_FAILED=true
     fi
 
-    CONFIG_KERNEL=$(strings /nix/var/nix/profiles/system/kernel | grep -E '^[0-9]+\.[0-9]+' | head -n 1 | awk '{print $1}')
-    RUNNING_KERNEL=$(uname -r | awk '{print $1}')
+    ${buildNixosRebootReasonsSnippet "/nix/var/nix/profiles/system"}
+    if [ "$LIVE_SWITCH_FAILED" = true ]; then
+      reboot_reasons="''${reboot_reasons:+$reboot_reasons, }live-switch-failed"
+    fi
 
-    if [ "$RUNNING_KERNEL" != "$CONFIG_KERNEL" ]; then
+    if [ -n "$reboot_reasons" ]; then
       echo ""
       printf "%b=======================================================%b\n" "$YELLOW" "$RESET"
-      printf "%b==> [NOTICE] Pending reboot to apply kernel update%b\n" "$YELLOW" "$RESET"
-      printf "    Running kernel: %b%s%b\n" "$BOLD" "$RUNNING_KERNEL" "$RESET"
-      printf "    Staged kernel:  %b%s%b\n" "$BOLD" "$CONFIG_KERNEL" "$RESET"
+      printf "%b==> [NOTICE] Pending reboot required%b\n" "$YELLOW" "$RESET"
+      printf "    Changed:        %b%s%b\n" "$BOLD" "$reboot_reasons" "$RESET"
+      if [[ ", $reboot_reasons," == *", kernel,"* ]]; then
+        CONFIG_KERNEL=$(strings /nix/var/nix/profiles/system/kernel | grep -E '^[0-9]+\.[0-9]+' | head -n 1 | awk '{print $1}')
+        RUNNING_KERNEL=$(uname -r | awk '{print $1}')
+        printf "    Running kernel: %b%s%b\n" "$BOLD" "$RUNNING_KERNEL" "$RESET"
+        printf "    Staged kernel:  %b%s%b\n" "$BOLD" "$CONFIG_KERNEL" "$RESET"
+      fi
       printf "%b=======================================================%b\n" "$YELLOW" "$RESET"
       echo ""
 

@@ -3,6 +3,7 @@
   config_path,
   hosts ? { },
   logHelpers,
+  buildNixosRebootReasonsSnippet,
   ...
 }:
 
@@ -20,6 +21,7 @@ let
       ];
   defaultHosts = defaultAptHosts ++ nixServerHosts;
   truenasHost = if externalHosts ? truenas then "truenas" else "";
+  nixosRebootReasonsSnippet = buildNixosRebootReasonsSnippet "/run/current-system";
 in
 pkgs.writeShellApplication {
   name = "update-homelab";
@@ -85,7 +87,7 @@ pkgs.writeShellApplication {
       update-homelab -d -i dockge downloads   # Interactively update specific TrueNAS targets only
       update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
       update-homelab -r proxmox               # Reboot proxmox only
-      update-homelab -ra                      # Reboot only hosts with a pending kernel/system reboot
+      update-homelab -ra                      # Reboot only hosts with a pending boot/system reboot
     EOF
     }
 
@@ -110,37 +112,30 @@ pkgs.writeShellApplication {
     probe_nixos_host_status() {
       local host="$1"
       local remote_probe
-      local remote_kind
       local reboot_needed
+      local reboot_reasons
       local remote_system
       local local_system
       local short_remote
       local short_local
+      local reboot_suffix=""
 
       if ! remote_probe=$(
         ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
-          if [ ! -e /etc/NIXOS ]; then
-            printf "not-nixos\tno\t-\n"
-            exit 0
-          fi
+          [ -e /etc/NIXOS ] || exit 1
           current_system=$(readlink -f /run/current-system)
-          booted_kernel=$(readlink -f /run/booted-system/kernel)
-          current_kernel=$(readlink -f /run/current-system/kernel)
-          reboot_needed="no"
-          if [ "$booted_kernel" != "$current_kernel" ]; then
-            reboot_needed="yes"
+          ${nixosRebootReasonsSnippet}
+          if [ -n "$reboot_reasons" ]; then
+            printf "yes\t%s\t%s\n" "$reboot_reasons" "$current_system"
+          else
+            printf "no\t-\t%s\n" "$current_system"
           fi
-          printf "nixos\t%s\t%s\n" "$reboot_needed" "$current_system"
         ' 2>/dev/null
       ); then
         return 1
       fi
 
-      IFS=$'\t' read -r remote_kind reboot_needed remote_system <<<"$remote_probe"
-      if [ "$remote_kind" = "not-nixos" ]; then
-        printf "not-nixos\tno\t-\n"
-        return 0
-      fi
+      IFS=$'\t' read -r reboot_needed reboot_reasons remote_system <<<"$remote_probe"
 
       if ! local_system=$(
         nix eval --no-write-lock-file --raw \
@@ -149,12 +144,16 @@ pkgs.writeShellApplication {
         return 1
       fi
 
+      if [ "$reboot_needed" = "yes" ] && [ "$reboot_reasons" != "-" ]; then
+        reboot_suffix="; reboot: $reboot_reasons"
+      fi
+
       short_remote=$(short_store_hash "$remote_system")
       if [ "$remote_system" = "$local_system" ]; then
-        printf "up-to-date\t%s\t%s\n" "$reboot_needed" "$short_remote"
+        printf "up-to-date\t%s\t%s%s\n" "$reboot_needed" "$short_remote" "$reboot_suffix"
       else
         short_local=$(short_store_hash "$local_system")
-        printf "outdated\t%s\t%s -> %s\n" "$reboot_needed" "$short_remote" "$short_local"
+        printf "outdated\t%s\t%s -> %s%s\n" "$reboot_needed" "$short_remote" "$short_local" "$reboot_suffix"
       fi
     }
 
@@ -176,9 +175,6 @@ pkgs.writeShellApplication {
       fi
 
       case "$status_state" in
-        not-nixos)
-          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "no" "not NixOS yet (pending migration)"
-          ;;
         up-to-date)
           printf "%-12s %-12s %-8s %-10s %s\n" "$host" "0" "-" "$reboot_needed" "nixos ($details)"
           ;;
@@ -308,22 +304,25 @@ pkgs.writeShellApplication {
       local host="$1"
       ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
         if [ -e /etc/NIXOS ]; then
-          if [ "$(readlink -f /run/booted-system/kernel)" != "$(readlink -f /run/current-system/kernel)" ]; then
-            echo yes
+          ${nixosRebootReasonsSnippet}
+          if [ -n "$reboot_reasons" ]; then
+            printf "yes\t%s\n" "$reboot_reasons"
           else
-            echo no
+            printf "no\t-\n"
           fi
         elif [ -f /var/run/reboot-required ]; then
-          echo yes
+          printf "yes\t/var/run/reboot-required\n"
         else
-          echo no
+          printf "no\t-\n"
         fi
       ' 2>/dev/null
     }
 
     reboot_pending_hosts() {
       local host
+      local probe_output
       local reboot_status
+      local reboot_reasons
       local guest_reboot_hosts=()
       local hypervisor_reboot_hosts=()
       local ordered_reboot_hosts=()
@@ -336,13 +335,15 @@ pkgs.writeShellApplication {
           continue
         fi
 
-        if ! reboot_status=$(probe_reboot_required "$host"); then
+        if ! probe_output=$(probe_reboot_required "$host"); then
           log_error "Failed to check reboot status on $host."
           probe_failed_hosts+=("$host")
           continue
         fi
 
+        IFS=$'\t' read -r reboot_status reboot_reasons <<<"$probe_output"
         if [ "$reboot_status" = "yes" ]; then
+          log_info "$host: Reboot pending ($reboot_reasons)."
           case "$host" in
             proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
             *) guest_reboot_hosts+=("$host") ;;
@@ -909,6 +910,8 @@ pkgs.writeShellApplication {
       local reboot_needed
       local details
       local reply
+      local post_reboot_status
+      local post_reboot_reasons
 
       if ! probe_output=$(probe_nixos_host_status "$host"); then
         log_error "Failed to inspect $host."
@@ -918,10 +921,6 @@ pkgs.writeShellApplication {
 
       IFS=$'\t' read -r status_state reboot_needed details <<<"$probe_output"
       case "$status_state" in
-        not-nixos)
-          log_warn "$host: Not running NixOS yet (pending migration); skipping."
-          return 0
-          ;;
         up-to-date)
           log_info "$host: NixOS configuration already up to date ($details)."
           if [ "$reboot_needed" = "yes" ]; then
@@ -955,7 +954,9 @@ pkgs.writeShellApplication {
         return 0
       fi
 
-      if [ "$(probe_reboot_required "$host" || true)" = "yes" ]; then
+      IFS=$'\t' read -r post_reboot_status post_reboot_reasons <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+      if [ "$post_reboot_status" = "yes" ]; then
+        log_warn "$host: Reboot required to apply: $post_reboot_reasons"
         reboot_hosts+=("$host")
       fi
     }
@@ -1035,7 +1036,8 @@ pkgs.writeShellApplication {
         continue
       fi
 
-      if [ "$(probe_reboot_required "$host" || true)" = "yes" ]; then
+      IFS=$'\t' read -r post_reboot_status _ <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+      if [ "$post_reboot_status" = "yes" ]; then
         reboot_hosts+=("$host")
       fi
     done
