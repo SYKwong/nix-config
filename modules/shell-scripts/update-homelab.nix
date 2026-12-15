@@ -9,14 +9,12 @@
 let
   keys = import ../../secrets/keys.nix;
   externalHosts = keys.externalHosts or { };
-  dockerHost = "docker";
   nixServerHosts = builtins.sort builtins.lessThan (
     builtins.attrNames (pkgs.lib.filterAttrs (_: info: (info.role or "workstation") == "server") hosts)
   );
   defaultAptHosts =
     pkgs.lib.filter (name: (externalHosts ? ${name}) && !(builtins.elem name nixServerHosts))
       [
-        dockerHost
         "proxmox"
         "unifi"
       ];
@@ -28,7 +26,6 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.coreutils
     pkgs.gawk
-    pkgs.jq
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
@@ -40,14 +37,13 @@ pkgs.writeShellApplication {
     REPO="${config_path}"
     NIXOS_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg nixServerHosts})
     DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultHosts})
-    DOCKER_HOST=${pkgs.lib.escapeShellArg dockerHost}
 
     print_usage() {
       cat <<EOF
     Usage: update-homelab [OPTIONS] [HOST...]
 
-    Check and update Debian/Ubuntu homelab hosts (apt), NixOS server VMs
-    (nixos-rebuild --target-host), and running Docker Compose stacks over SSH.
+    Check and update Debian/Ubuntu homelab hosts (apt) and NixOS server VMs
+    (nixos-rebuild --target-host) over SSH.
 
     Default behavior (no arguments):
       1. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
@@ -58,9 +54,6 @@ pkgs.writeShellApplication {
       2. NixOS server VMs: compares /run/current-system against the local flake
          evaluation ($REPO) and deploys with 'nixos-rebuild switch --target-host --sudo'
          when outdated.
-      3. Docker Compose stacks: updates all running stacks on '$DOCKER_HOST'
-         (pull --ignore-buildable, up -d, and docker image prune -f) when
-         '$DOCKER_HOST' is among the targets (no sudo required).
       - Never runs dist-upgrade/full-upgrade (major apt upgrades remain manual)
       - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
       - Skips 'truenas' (managed via WebUI)
@@ -69,19 +62,16 @@ pkgs.writeShellApplication {
     NixOS server hosts: ''${NIXOS_HOSTS[*]:-none}
 
     Options:
-      -c,  --check        Read-only status check (apt/NixOS updates, reboot flags, and running Docker stacks)
-      -d,  --docker       Docker-only mode: skip host updates; check/update running Docker Compose stacks on '$DOCKER_HOST' (optional stack names)
-      -i,  --interactive  Prompt [y/N] before applying host updates or updating each Docker stack
+      -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
+      -i,  --interactive  Prompt [y/N] before applying host updates
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
       -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
       -h,  --help         Show this help message
 
     Examples:
-      update-homelab --check                  # Inspect pending updates, NixOS drift, and running Docker stacks
-      update-homelab                          # Update default hosts (apt + NixOS) and running Docker stacks
-      update-homelab -d                       # Update all running Docker Compose stacks only
-      update-homelab -d -i jellyfin navidrome # Interactively update specific Docker stacks only
-      update-homelab -i docker ssh-jump       # Update specific hosts with per-host [y/N] prompt
+      update-homelab --check                  # Inspect pending updates and NixOS drift
+      update-homelab                          # Update default hosts (apt + NixOS)
+      update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
       update-homelab -r proxmox               # Reboot proxmox only
       update-homelab -ra                      # Reboot only hosts with a pending kernel/system reboot
     EOF
@@ -378,158 +368,7 @@ pkgs.writeShellApplication {
       fi
     }
 
-    fetch_running_docker_stacks() {
-      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker compose ls --format json' 2>/dev/null
-    }
-
-    select_docker_stacks() {
-      local stacks_json="$1"
-      shift
-      local all_rows
-      local requested_stack
-      local matched_row
-      local missing_stack=false
-
-      all_rows=$(jq -r '.[] | [.Name, .Status, .ConfigFiles] | @tsv' <<<"$stacks_json")
-      if [ "$#" -eq 0 ]; then
-        printf '%s\n' "$all_rows"
-        return 0
-      fi
-
-      for requested_stack in "$@"; do
-        if matched_row=$(
-          awk -F'\t' -v target="$requested_stack" '$1 == target { print; found = 1 } END { exit !found }' <<<"$all_rows"
-        ); then
-          printf '%s\n' "$matched_row"
-        else
-          log_error "Docker stack '$requested_stack' is not running on $DOCKER_HOST." >&2
-          missing_stack=true
-        fi
-      done
-
-      [ "$missing_stack" = false ]
-    }
-
-    check_docker_stacks() {
-      local stacks_json
-      local selected_rows
-      local stack_name
-      local stack_status
-      local config_files
-
-      if ! stacks_json=$(fetch_running_docker_stacks); then
-        log_error "Failed to query Docker Compose stacks on $DOCKER_HOST."
-        return 1
-      fi
-
-      if ! selected_rows=$(select_docker_stacks "$stacks_json" "$@"); then
-        return 1
-      fi
-
-      if [ -z "$selected_rows" ]; then
-        log_info "No running Docker Compose stacks on $DOCKER_HOST."
-        return 0
-      fi
-
-      printf "%b%-16s %-14s %s%b\n" "$BOLD" "DOCKER STACK" "STATUS" "CONFIG" "$RESET"
-      while IFS=$'\t' read -r stack_name stack_status config_files; do
-        [ -n "$stack_name" ] || continue
-        printf "%-16s %-14s %s\n" "$stack_name" "$stack_status" "$config_files"
-      done <<<"$selected_rows"
-    }
-
-    update_single_docker_stack() {
-      local stack_name="$1"
-      local config_files="$2"
-      local encoded_config_files
-      local remote_docker_script
-      local encoded_docker_script
-
-      encoded_config_files=$(printf '%s' "$config_files" | base64 -w 0)
-      IFS= read -r -d "" remote_docker_script <<'EOF' || true
-    set -euo pipefail
-    config_files="$(printf '%s' "$ENCODED_CONFIG_FILES" | base64 -d)"
-    IFS=',' read -r -a file_list <<<"$config_files"
-    compose_args=()
-    for compose_file in "''${file_list[@]}"; do
-      compose_args+=(-f "$compose_file")
-    done
-    cd "$(dirname "''${file_list[0]}")"
-    docker compose "''${compose_args[@]}" pull --ignore-buildable
-    docker compose "''${compose_args[@]}" up -d
-    EOF
-      encoded_docker_script=$(printf '%s' "$remote_docker_script" | base64 -w 0)
-
-      log_info "Updating Docker stack $stack_name ($DOCKER_HOST)..."
-      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" \
-        "ENCODED_CONFIG_FILES='$encoded_config_files' bash -c \"\$(printf '%s' '$encoded_docker_script' | base64 -d)\""
-    }
-
-    update_docker_stacks() {
-      local confirm_each_stack="$1"
-      shift
-      local stacks_json
-      local selected_rows
-      local stack_name
-      local stack_status
-      local config_files
-      local reply
-      local updated_any=false
-      local failed_stacks=()
-
-      if ! stacks_json=$(fetch_running_docker_stacks); then
-        log_error "Failed to query Docker Compose stacks on $DOCKER_HOST."
-        return 1
-      fi
-
-      if ! selected_rows=$(select_docker_stacks "$stacks_json" "$@"); then
-        return 1
-      fi
-
-      if [ -z "$selected_rows" ]; then
-        log_info "No running Docker Compose stacks on $DOCKER_HOST."
-        return 0
-      fi
-
-      while IFS=$'\t' read -r -u 3 stack_name stack_status config_files; do
-        [ -n "$stack_name" ] || continue
-
-        if [ "$confirm_each_stack" = true ]; then
-          printf "Update Docker stack %s (%s)? [y/N] " "$stack_name" "$stack_status"
-          IFS= read -r reply || reply=""
-          case "$reply" in
-            y|Y|yes|YES) ;;
-            *)
-              log_info "Skipped Docker stack $stack_name."
-              continue
-              ;;
-          esac
-        fi
-
-        if update_single_docker_stack "$stack_name" "$config_files"; then
-          updated_any=true
-        else
-          log_error "Failed to update Docker stack $stack_name."
-          failed_stacks+=("$stack_name")
-        fi
-      done 3<<<"$selected_rows"
-
-      if [ "$updated_any" = true ]; then
-        log_info "Pruning dangling Docker images on $DOCKER_HOST..."
-        if ! ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$DOCKER_HOST" 'docker image prune -f'; then
-          log_error "Failed to prune dangling Docker images on $DOCKER_HOST."
-          failed_stacks+=("image-prune")
-        fi
-      fi
-
-      if [ "''${#failed_stacks[@]}" -gt 0 ]; then
-        log_error "Failed Docker tasks: ''${failed_stacks[*]}"
-        return 1
-      fi
-    }
-
     check_only=false
-    docker_only=false
     confirm_each_host=false
     reboot_only=false
     reboot_all_pending=false
@@ -539,10 +378,6 @@ pkgs.writeShellApplication {
       case "$1" in
         -c|--check)
           check_only=true
-          shift
-          ;;
-        -d|--docker)
-          docker_only=true
           shift
           ;;
         -i|--interactive)
@@ -574,14 +409,14 @@ pkgs.writeShellApplication {
     done
 
     if [ "$reboot_all_pending" = true ]; then
-      if [ "$check_only" = true ] || [ "$docker_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_only" = true ] || [ "''${#target_hosts[@]}" -gt 0 ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_only" = true ] || [ "''${#target_hosts[@]}" -gt 0 ]; then
         log_error "--reboot-all cannot be combined with other flags or host arguments."
         exit 1
       fi
     fi
 
     if [ "$reboot_only" = true ]; then
-      if [ "$check_only" = true ] || [ "$docker_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_all_pending" = true ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_all_pending" = true ]; then
         log_error "--reboot cannot be combined with other flags."
         exit 1
       fi
@@ -590,28 +425,6 @@ pkgs.writeShellApplication {
         log_error "--reboot requires one or more explicit host names (e.g. update-homelab -r proxmox)."
         exit 1
       fi
-    fi
-
-    if [ "$docker_only" = true ]; then
-      if [ "$check_only" = true ]; then
-        if [ "''${#target_hosts[@]}" -gt 0 ]; then
-          check_docker_stacks "''${target_hosts[@]}"
-        else
-          check_docker_stacks
-        fi
-        exit $?
-      fi
-
-      if [ "''${#target_hosts[@]}" -gt 0 ]; then
-        update_docker_stacks "$confirm_each_host" "''${target_hosts[@]}"
-      else
-        update_docker_stacks "$confirm_each_host"
-      fi
-      docker_exit=$?
-      if [ "$docker_exit" -eq 0 ]; then
-        log_success "Docker update complete."
-      fi
-      exit "$docker_exit"
     fi
 
     if [ "''${#target_hosts[@]}" -eq 0 ]; then
@@ -627,14 +440,6 @@ pkgs.writeShellApplication {
       reboot_pending_hosts "''${target_hosts[@]}"
       exit $?
     fi
-
-    includes_docker=false
-    for host in "''${target_hosts[@]}"; do
-      if [ "$host" = "$DOCKER_HOST" ]; then
-        includes_docker=true
-        break
-      fi
-    done
 
     failed_hosts=()
     reboot_hosts=()
@@ -778,12 +583,6 @@ pkgs.writeShellApplication {
     done
 
     if [ "$check_only" = true ]; then
-      if [ "$includes_docker" = true ]; then
-        echo ""
-        if ! check_docker_stacks; then
-          failed_hosts+=("docker (containers)")
-        fi
-      fi
       if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
         echo ""
         log_warn "Pending reboot required on: ''${reboot_hosts[*]} (run 'update-homelab -r <host>' or 'update-homelab -ra' when ready)."
@@ -798,13 +597,6 @@ pkgs.writeShellApplication {
         exit 1
       fi
       exit 0
-    fi
-
-    if [ "$includes_docker" = true ]; then
-      echo ""
-      if ! update_docker_stacks "$confirm_each_host"; then
-        failed_hosts+=("docker (containers)")
-      fi
     fi
 
     echo ""

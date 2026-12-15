@@ -29,7 +29,7 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
   - **Identity:** Ed25519 host keys (`/etc/ssh/ssh_host_ed25519_key.pub`) for NixOS server VMs that decrypt server-scoped secrets (`apps`, `proxy`, `runner`).
   - **Role:** Explicitly paired with `keys.agenix.users` for individual server secrets in `secrets/secrets.nix` while staying excluded from `allKeys`, so server VMs never gain decryption access to workstation secrets (`atuin-credentials.age`, `wireguard-fw16.age`, `ssh-jump-fw16.age`).
 - **External Host Keys (`keys.externalHosts`)**:
-  - **Identity:** Represents non-NixOS homelab infrastructure hosts (`proxmox`, `docker`, `unifi`, `truenas`).
+  - **Identity:** Represents non-NixOS homelab infrastructure hosts (`proxmox`, `unifi`, `truenas`).
   - **Role:** Imported into `modules/profiles/workstation/ssh.nix` to populate workstation `programs.ssh.knownHosts` and SSH aliases only, and intentionally excluded from `secrets/secrets.nix` (`allKeys`) so agenix secrets are never encrypted to external hosts.
 
 Secrets in `secrets/secrets.nix` are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so that you can edit them comfortably as an unprivileged user, while NixOS can decrypt them automatically during boot.

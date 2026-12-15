@@ -54,10 +54,6 @@ let
   hostConfigs = lib.concatLines (lib.mapAttrsToList renderHostConfig hosts);
 
   externalHostDefs = {
-    docker = {
-      hostName = "docker.home.arpa";
-      user = "docker";
-    };
     proxmox = {
       hostName = "proxmox.home.arpa";
       user = "root";

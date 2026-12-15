@@ -40,7 +40,6 @@
   };
 
   externalHosts = {
-    docker = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBK9lyl987SduAczzl6+SgzD6PNAaw3M3J/WbJ1YoCmC/s3N8ZV8nMvUTKxGoEKdiPGgciY6aRJ/VjJx3HDpjZBuspNIQZJVknddRwGGG+QAjtxxeoXx6lFTKoULD1mC7rg==";
     proxmox = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEBO0YMOToTDxoOyMAOb1BqWEzMIlRz7ifmOKercfn6tw6CvyDliakY2GHSElVSu0CPUbHVqWlPD97U3MJ7UAWr4Xd21ZNlnp+Z/jFbQ2nwlwHbTUYxIk0u7hr+1nbTQaw==";
     # TrueNAS 27.0.0 middleware provisions default ssh-keygen -A keys (Ed25519/RSA/ECDSA P-256)
     # with no WebUI ECDSA P-384 host-key rotation; revisit once TrueNAS adds native support (#64).
