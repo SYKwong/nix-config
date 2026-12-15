@@ -96,7 +96,7 @@ in
         '';
       };
 
-      "dockge-truenas.kyle-kwong.com" = mkProxyHost {
+      "dockge.kyle-kwong.com" = mkProxyHost {
         proxyPass = "http://${truenasAddress}:5001";
         extraConfig = ''
           proxy_read_timeout 3600s;
