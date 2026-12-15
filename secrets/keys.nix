@@ -40,7 +40,7 @@
   };
 
   externalHosts = {
-    proxmox = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEBO0YMOToTDxoOyMAOb1BqWEzMIlRz7ifmOKercfn6tw6CvyDliakY2GHSElVSu0CPUbHVqWlPD97U3MJ7UAWr4Xd21ZNlnp+Z/jFbQ2nwlwHbTUYxIk0u7hr+1nbTQaw==";
+    proxmox = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLYyH1EsLmWJemFRHYN3yO9mxFq+Z+uK6mwzvD2ZKA7/1I9A7xOYr2PwNxALt4jZ6SbDru00R4C50sn2K7BClhuJOdO469hzF6Z27j25NA+2Kncre19QH2USvNtab006XA==";
     # TrueNAS 27.0.0 middleware provisions default ssh-keygen -A keys (Ed25519/RSA/ECDSA P-256)
     # with no WebUI ECDSA P-384 host-key rotation; revisit once TrueNAS adds native support (#64).
     truenas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrZ1s6+K990tCf/R3OhBjRr66qKbxuRXZ1Z9A4tH6HJ";
