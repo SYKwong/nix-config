@@ -40,6 +40,7 @@ nix-config/
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
 │   ├── apps/                   # Proxmox KVM application VM (Podman + native Glance/glance-helper)
+│   ├── runner/                 # Proxmox KVM GitLab Runner build VM (Podman + native gitlab-runner)
 │   ├── ssh-jump/               # Proxmox KVM WAN SSH bastion (port 22 LAN / port 2222 WAN)
 │   └── installer/              # Custom live ISO host and flake apps (install-nixos)
 │
@@ -123,6 +124,13 @@ hosts = {
   apps = {
     role = "server";
     username = "apps";
+    domain = "home.arpa";
+    extraModules = [ ];
+  };
+
+  runner = {
+    role = "server";
+    username = "runner";
     domain = "home.arpa";
     extraModules = [ ];
   };

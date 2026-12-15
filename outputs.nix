@@ -40,6 +40,13 @@ let
       extraModules = [ ];
     };
 
+    runner = {
+      role = "server";
+      username = "runner";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     "ssh-jump" = {
       role = "server";
       username = "ssh-jump";

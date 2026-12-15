@@ -5,6 +5,8 @@ let
   allKeys = userKeys ++ (builtins.attrValues (agenixKeys.systems or { }));
   appsServerKeys =
     userKeys ++ (if (agenixKeys.servers or { }) ? apps then [ agenixKeys.servers.apps ] else [ ]);
+  runnerServerKeys =
+    userKeys ++ (if (agenixKeys.servers or { }) ? runner then [ agenixKeys.servers.runner ] else [ ]);
 in
 {
   "wireguard-fw16.age".publicKeys = allKeys;
@@ -12,4 +14,5 @@ in
   "atuin-credentials.age".publicKeys = allKeys;
   "apps-glance.age".publicKeys = appsServerKeys;
   "apps-glance-services.age".publicKeys = appsServerKeys;
+  "runner-gitlab.age".publicKeys = runnerServerKeys;
 }

@@ -13,6 +13,7 @@
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCFHPlyF2l4btFO3u3FWYP/QEjKxPopO27ts3Q+OwM/SXy4JA8imR7A2KM1sHqI1weRyC/L2ZfFonFDWVs4DZ0BBgETtJ0p1IBcfdcePT7zKh1AxT6G9HXWaQmoTFmlTqg==";
     "mini-pc-k8" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLUS3dammO22jLUJSanj7qAWVBLt/ofPYvkuZVBURu5sICp6GluVOUjZO3De7LLdQV0R5Aoilu0gkA4MF4mTzAkL3u9nOeMPOc9cQdRcnzhiNmVDJTV0ZUqnNI9zBdEs3w==";
+    runner = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBO314Qn7DHRu8BTRpGv8efUBDAJhHXztH5dCx4rDT92qMBkgBk/Jdf9xriflqhAhDfUArBwGUJHLshqbqwb4rSjmiYxmYsPl5bsJJre6TG0ZmA50EVDnU60kHVnICUYl+w==";
     "ssh-jump" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
   };
@@ -32,6 +33,7 @@
 
     servers = {
       apps = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPvGhPySSpO2BmEZSaG0szH0IFVH8/ZtHOSaW7Kbi7To";
+      runner = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPY7L6AMx4Kun2Wbde65gLH82MFcUnsxsNYpJz+4pAwj";
     };
   };
 
