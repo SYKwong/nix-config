@@ -40,6 +40,13 @@ let
       extraModules = [ ];
     };
 
+    proxy = {
+      role = "server";
+      username = "proxy";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     runner = {
       role = "server";
       username = "runner";
