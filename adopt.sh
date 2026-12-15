@@ -118,6 +118,7 @@ EOF
   agenix = {
     users = { };
     systems = { };
+    servers = { };
   };
 }
 EOF
@@ -189,10 +190,11 @@ scaffold_host() {
     mkdir -p "$ref_dir"
     [ -d "$SCRIPT_DIR/hosts/framework16" ] && mv "$SCRIPT_DIR/hosts/framework16" "$ref_dir/"
     [ -d "$SCRIPT_DIR/hosts/mini-pc-k8" ] && mv "$SCRIPT_DIR/hosts/mini-pc-k8" "$ref_dir/"
+    [ -d "$SCRIPT_DIR/hosts/apps" ] && mv "$SCRIPT_DIR/hosts/apps" "$ref_dir/"
     [ -d "$SCRIPT_DIR/hosts/ssh-jump" ] && mv "$SCRIPT_DIR/hosts/ssh-jump" "$ref_dir/"
   else
-    echo "==> Removing author's host directories (framework16, mini-pc-k8, ssh-jump)..."
-    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8" "$SCRIPT_DIR/hosts/ssh-jump"
+    echo "==> Removing author's host directories (framework16, mini-pc-k8, apps, ssh-jump)..."
+    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8" "$SCRIPT_DIR/hosts/apps" "$SCRIPT_DIR/hosts/ssh-jump"
   fi
 
   local target_host_dir="$SCRIPT_DIR/hosts/$host_name"

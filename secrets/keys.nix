@@ -8,6 +8,7 @@
   };
 
   systems = {
+    apps = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDMl2C1IBagzDh9VqMb0F9E6GJxfEXBu/T3cAU8/f6nKS50cmfbjmqiLuCSTtEwVhXiSQ5kgI9bPK1mEz9aXRN5ozF+irRrkGvKHPm6SnufBGVNCSEZNazbHtooFvXKuQA==";
     "framework16" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCFHPlyF2l4btFO3u3FWYP/QEjKxPopO27ts3Q+OwM/SXy4JA8imR7A2KM1sHqI1weRyC/L2ZfFonFDWVs4DZ0BBgETtJ0p1IBcfdcePT7zKh1AxT6G9HXWaQmoTFmlTqg==";
     "mini-pc-k8" =
@@ -27,6 +28,10 @@
     systems = {
       framework16 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAHdeMjubgGQ2IfzMOIcEM8KzgqzQBmOf8gfK6rMVjG4";
       "mini-pc-k8" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7U4lpnYLZPcBG3NlZCeQZCcDuG+yOlU0mcRwG/7RG0";
+    };
+
+    servers = {
+      apps = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPvGhPySSpO2BmEZSaG0szH0IFVH8/ZtHOSaW7Kbi7To";
     };
   };
 

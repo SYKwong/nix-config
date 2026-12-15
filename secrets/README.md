@@ -21,11 +21,13 @@ secrets/
 
 ## Active Fleet Secrets
 
-| Secret File             | Decrypted Path                  | Scope & Purpose                                                                                                         |
-| :---------------------- | :------------------------------ | :---------------------------------------------------------------------------------------------------------------------- |
-| `atuin-credentials.age` | `/run/agenix/atuin-credentials` | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                |
-| `wireguard-fw16.age`    | `/run/agenix/wireguard-fw16`    | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                 |
-| `ssh-jump-fw16.age`     | `/run/agenix/ssh-jump-fw16`     | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`) |
+| Secret File                | Decrypted Path                         | Scope & Purpose                                                                                                         |
+| :------------------------- | :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `atuin-credentials.age`    | `/run/agenix/atuin-credentials`        | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                |
+| `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                 |
+| `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`) |
+| `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens         |
+| `apps-glance-services.age` | `/run/agenix/apps-glance-services.yml` | Host-specific (`hosts/apps/glance.nix`, `0400` `glance:glance`) — Encrypted Glance `services.yml` dashboard page layout |
 
 ---
 
@@ -34,8 +36,9 @@ secrets/
 Public keys are defined in [`keys.nix`](./keys.nix) as the single source of truth across the repository:
 
 - **Primary SSH User Keys (`keys.users`)**: Individual human user ECDSA P-384 keys (`~/.ssh/id_ecdsa.pub`), imported into [`modules/core/ssh.nix`](../modules/core/ssh.nix) and [`hosts/installer/default.nix`](../hosts/installer/default.nix) for fleet SSH access.
-- **Primary SSH System Keys (`keys.systems`)**: Host machine ECDSA P-384 keys (`/etc/ssh/ssh_host_ecdsa_key.pub`) for both workstations and NixOS server hosts (such as `ssh-jump`), imported into [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) to populate workstation `programs.ssh.knownHosts` (excluded from [`secrets.nix`](./secrets.nix) so secrets are never encrypted to bastion or server hosts unless explicitly added under `keys.agenix`).
-- **Agenix & Legacy SSH Fallback Keys (`keys.agenix.users` / `keys.agenix.systems`)**: Ed25519 user (`~/.ssh/id_ed25519.pub`) and workstation host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys consumed by [`secrets.nix`](./secrets.nix) for interactive editing and boot-time secret decryption (since `age` cannot encrypt to ECDSA keys), and temporarily retained as an SSH fallback in [`modules/core/ssh.nix`](../modules/core/ssh.nix) (authorized keys), [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) (`knownHosts`), and [`hosts/installer/default.nix`](../hosts/installer/default.nix) until migrated to `age1pq`.
+- **Primary SSH System Keys (`keys.systems`)**: Host machine ECDSA P-384 keys (`/etc/ssh/ssh_host_ecdsa_key.pub`) for both workstations and NixOS server hosts (`apps`, `ssh-jump`), imported into [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) to populate workstation `programs.ssh.knownHosts` (excluded from [`secrets.nix`](./secrets.nix) so secrets are never encrypted to bastion or server hosts unless explicitly added under `keys.agenix`).
+- **Agenix & Legacy SSH Fallback Keys (`keys.agenix.users` / `keys.agenix.systems`)**: Ed25519 user (`~/.ssh/id_ed25519.pub`) and workstation host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys consumed by [`secrets.nix`](./secrets.nix) (`allKeys`) for interactive editing and boot-time workstation secret decryption (since `age` cannot encrypt to ECDSA keys), and temporarily retained as an SSH fallback in [`modules/core/ssh.nix`](../modules/core/ssh.nix) (authorized keys), [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) (`knownHosts`), and [`hosts/installer/default.nix`](../hosts/installer/default.nix) until migrated to `age1pq`.
+- **Agenix Server Host Keys (`keys.agenix.servers`)**: Ed25519 host keys (`/etc/ssh/ssh_host_ed25519_key.pub`) for NixOS server VMs that decrypt server-scoped secrets (`apps`). Intentionally separated from `keys.agenix.systems` so `allKeys` never encrypts workstation secrets (`atuin-credentials.age`, `wireguard-fw16.age`, `ssh-jump-fw16.age`) to server VMs.
 - **External Host Keys (`keys.externalHosts`)**: Non-NixOS homelab infrastructure host keys (`proxmox`, `docker`, `unifi`, `truenas`) imported into [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) for workstation `programs.ssh.knownHosts` and SSH aliases only — intentionally excluded from [`secrets.nix`](./secrets.nix) (`allKeys`) so agenix secrets are never encrypted to external hosts.
 
 Secrets in [`secrets.nix`](./secrets.nix) are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so you can edit them comfortably as an unprivileged user while NixOS decrypts them at boot.

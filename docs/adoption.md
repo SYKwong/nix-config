@@ -106,7 +106,7 @@ git push origin main
 2. **Removes Private Network Shares**: Deletes personal NFSv4 NAS modules (`networkshare.nix`) and unlinks them from `modules/profiles/workstation/desktop` and `modules/profiles/workstation/laptop`.
 3. **Sanitizes Git Config**: Strips the author's forge-specific Git email includes from `home/cli/git.nix`.
 4. **Substitutes Private Wallpapers**: Replaces the private wallpaper repository input in `flake.nix` with the public repository (`Wallpaper.git`) and runs `nix flake lock --update-input wallpapers` if `nix` is installed locally (otherwise run it once Nix is available).
-5. **Scaffolds Target Host**: Removes (or archives under `hosts/_reference/` with `--keep-reference`) existing host directories (`framework16`, `mini-pc-k8`, `ssh-jump`) and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a valid `{ }` stub `hardware-configuration.nix`.
+5. **Scaffolds Target Host**: Removes (or archives under `hosts/_reference/` with `--keep-reference`) existing host directories (`framework16`, `mini-pc-k8`, `apps`, `ssh-jump`) and generates `hosts/<your-hostname>/` containing `default.nix`, `disko.nix` (encrypted LUKS or unencrypted Btrfs), and a valid `{ }` stub `hardware-configuration.nix`.
 6. **Registers Host in `outputs.nix`**: Updates the `hosts` set with `<your-hostname>` and `<your-username>` importing the chosen form factor module and commented hardware tuning templates.
 
 > [!NOTE]

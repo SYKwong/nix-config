@@ -1,0 +1,18 @@
+auth:
+  secret-key: ${GLANCE_SECRET_KEY}
+  users:
+    admin:
+      password: ${GLANCE_ADMIN_PASSWORD}
+
+server:
+  port: 8088
+  assets-path: ./assets
+  proxied: true
+
+theme:
+  # Note: assets are cached by the browser, changes to the CSS file
+  # will not be reflected until the browser cache is cleared (Ctrl+F5)
+  custom-css-file: /assets/user.css
+
+pages:
+  - $include: /run/agenix/apps-glance-services.yml

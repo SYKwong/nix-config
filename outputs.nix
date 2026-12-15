@@ -33,6 +33,13 @@ let
       ];
     };
 
+    apps = {
+      role = "server";
+      username = "apps";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     "ssh-jump" = {
       role = "server";
       username = "ssh-jump";

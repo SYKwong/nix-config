@@ -1,12 +1,15 @@
 let
   keys = import ./keys.nix;
   agenixKeys = keys.agenix or { };
-  allKeys =
-    (builtins.attrValues (agenixKeys.users or { }))
-    ++ (builtins.attrValues (agenixKeys.systems or { }));
+  userKeys = builtins.attrValues (agenixKeys.users or { });
+  allKeys = userKeys ++ (builtins.attrValues (agenixKeys.systems or { }));
+  appsServerKeys =
+    userKeys ++ (if (agenixKeys.servers or { }) ? apps then [ agenixKeys.servers.apps ] else [ ]);
 in
 {
   "wireguard-fw16.age".publicKeys = allKeys;
   "ssh-jump-fw16.age".publicKeys = allKeys;
   "atuin-credentials.age".publicKeys = allKeys;
+  "apps-glance.age".publicKeys = appsServerKeys;
+  "apps-glance-services.age".publicKeys = appsServerKeys;
 }
