@@ -9,35 +9,74 @@ switch:
 boot:
     sudo nixos-rebuild boot --flake ".#$(hostname)"
 
-# Build locally, deploy a remote NixOS host, and check if a reboot is needed
-deploy host:
+# Build locally and deploy NixOS server VMs (all server VMs when omitted; checks pending reboot)
+deploy *hosts:
     #!/usr/bin/env bash
     set -euo pipefail
-    nixos-rebuild switch --flake ".#{{ host }}" --target-host "{{ host }}" --sudo
-    if ! reasons=$(
-        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "{{ host }}" '
-            reasons=""
-            for boot_part in kernel initrd kernel-modules firmware; do
-                booted_path="/run/booted-system/$boot_part"
-                current_path="/run/current-system/$boot_part"
-                if [ -e "$booted_path" ] && [ -e "$current_path" ] && [ "$(readlink -f "$booted_path")" != "$(readlink -f "$current_path")" ]; then
-                    reasons="${reasons:+$reasons, }$boot_part"
-                fi
-            done
-            if [ -f /run/booted-system/kernel-params ] && [ -f /run/current-system/kernel-params ] && ! cmp -s /run/booted-system/kernel-params /run/current-system/kernel-params; then
-                reasons="${reasons:+$reasons, }kernel-params"
-            fi
-            printf "%s\n" "$reasons"
-        '
-    ); then
-        printf '==> [WARN] Deployed %s, but failed to check pending reboot status.\n' "{{ host }}" >&2
+    local_host="$(hostname)"
+    targets=({{ hosts }})
+    if [ "${#targets[@]}" -eq 0 ]; then
+        mapfile -t targets < <(
+            nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
+                builtins.concatStringsSep "\n" (
+                    builtins.sort builtins.lessThan (
+                        builtins.filter (name: (hosts.${name}.role or "workstation") == "server") (builtins.attrNames hosts)
+                    )
+                )
+            '
+        )
+    fi
+    if [ "${#targets[@]}" -eq 0 ] || [ -z "${targets[0]}" ]; then
+        printf '==> [INFO] No NixOS server VMs declared in outputs.nix.\n'
         exit 0
     fi
-    if [ -n "$reasons" ]; then
-        printf '\n==> [NOTICE] %s requires a reboot to apply: %s\n' "{{ host }}" "$reasons"
-        printf '    Run: update-homelab -r %s\n' "{{ host }}"
-    else
-        printf '==> [OK] %s: No reboot required.\n' "{{ host }}"
+    for target in "${targets[@]}"; do
+        if [ "$target" = "$local_host" ]; then
+            printf '==> [ERROR] Refusing to deploy local host %s via just deploy; use '\''just switch'\'' (or '\''nrs'\'') instead.\n' "$target" >&2
+            exit 1
+        fi
+    done
+    failed_hosts=()
+    reboot_hosts=()
+    for target in "${targets[@]}"; do
+        printf '==> [INFO] Deploying %s...\n' "$target"
+        if ! nixos-rebuild switch --flake ".#$target" --target-host "$target" --sudo; then
+            printf '==> [ERROR] Failed to deploy %s.\n' "$target" >&2
+            failed_hosts+=("$target")
+            continue
+        fi
+        if ! reasons=$(
+            ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$target" '
+                reasons=""
+                for boot_part in kernel initrd kernel-modules firmware; do
+                    booted_path="/run/booted-system/$boot_part"
+                    current_path="/run/current-system/$boot_part"
+                    if [ -e "$booted_path" ] && [ -e "$current_path" ] && [ "$(readlink -f "$booted_path")" != "$(readlink -f "$current_path")" ]; then
+                        reasons="${reasons:+$reasons, }$boot_part"
+                    fi
+                done
+                if [ -f /run/booted-system/kernel-params ] && [ -f /run/current-system/kernel-params ] && ! cmp -s /run/booted-system/kernel-params /run/current-system/kernel-params; then
+                    reasons="${reasons:+$reasons, }kernel-params"
+                fi
+                printf "%s\n" "$reasons"
+            '
+        ); then
+            printf '==> [WARN] Deployed %s, but failed to check pending reboot status.\n' "$target" >&2
+            continue
+        fi
+        if [ -n "$reasons" ]; then
+            printf '==> [NOTICE] %s requires a reboot to apply: %s\n' "$target" "$reasons"
+            reboot_hosts+=("$target")
+        else
+            printf '==> [OK] %s: No reboot required.\n' "$target"
+        fi
+    done
+    if [ "${#reboot_hosts[@]}" -gt 0 ]; then
+        printf '\n==> [NOTICE] Pending reboot required on: %s (run '\''update-homelab -r <host>'\'' or '\''update-homelab -ra'\'')\n' "${reboot_hosts[*]}"
+    fi
+    if [ "${#failed_hosts[@]}" -gt 0 ]; then
+        printf '==> [ERROR] Failed deployments: %s\n' "${failed_hosts[*]}" >&2
+        exit 1
     fi
 
 # Format and lint repository via treefmt-nix

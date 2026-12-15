@@ -83,8 +83,9 @@ just
 # Rebuild and activate live system generation (or `just switch`)
 nrs
 
-# Build locally, deploy a remote NixOS server VM, and check pending reboot
-just deploy ssh-jump
+# Build locally and deploy NixOS server VMs (defaults to all VMs; pass host names to filter)
+just deploy                           # All NixOS server VMs
+just deploy ssh-jump                  # Single host
 
 # Format and lint code (Nix, Bash, C/C++, Just, Lua, Markdown, TOML via treefmt)
 just format
