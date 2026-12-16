@@ -19,6 +19,7 @@ Declarative multi-host **NixOS** and **Home Manager** configuration fleet managi
 | **`proxy`**       | Proxmox Server VM  | Headless KVM guest (VM `50002`, `home.arpa`)        | Native Nginx + ACME DNS-01 TLS + `cloudflare-ddns`             | [`hosts/proxy`](./hosts/proxy/)             |
 | **`runner`**      | Proxmox Server VM  | Headless KVM guest (VM `50030`, `home.arpa`)        | Podman + Docker socket, native `gitlab-runner`                 | [`hosts/runner`](./hosts/runner/)           |
 | **`ssh-jump`**    | Proxmox Server VM  | Headless KVM guest (`role = "server"`, `home.arpa`) | Two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      | [`hosts/ssh-jump`](./hosts/ssh-jump/)       |
+| **`unifi`**       | Proxmox Server VM  | Headless KVM guest (VM `1002`, `home.arpa`)         | Podman + `unifi-os-server` controller (`:11443`)               | [`hosts/unifi`](./hosts/unifi/)             |
 
 ---
 

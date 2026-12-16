@@ -63,10 +63,6 @@ let
       hostName = "truenas.home.arpa";
       user = "truenas_admin";
     };
-    unifi = {
-      hostName = "unifi.home.arpa";
-      user = "unifi";
-    };
   };
 
   activeExternalHostConfigs = lib.filterAttrs (

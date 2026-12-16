@@ -103,3 +103,4 @@ just logs flake-update-verifier.service
 | **[`proxy`](/nix-config/hosts/)**       | Edge Reverse Proxy & DDNS  | Proxmox KVM guest (VM `50002`, `home.arpa`)        | Shared `proxmox-vm` profile, native `nginx`, `security.acme` DNS-01, `cloudflare-ddns`      |
 | **[`runner`](/nix-config/hosts/)**      | GitLab Runner Build VM     | Proxmox KVM guest (VM `50030`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native `gitlab-runner`                 |
 | **[`ssh-jump`](/nix-config/hosts/)**    | WAN SSH Bastion VM         | Proxmox KVM guest (VM `217`, `home.arpa`)          | Shared `proxmox-vm` profile, two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      |
+| **[`unifi`](/nix-config/hosts/)**       | UniFi OS Controller VM     | Proxmox KVM guest (VM `1002`, `home.arpa`)         | Shared `proxmox-vm` profile, Podman + `unifi-os-server` (`:11443`)                          |

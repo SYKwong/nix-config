@@ -17,6 +17,7 @@
     runner = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBO314Qn7DHRu8BTRpGv8efUBDAJhHXztH5dCx4rDT92qMBkgBk/Jdf9xriflqhAhDfUArBwGUJHLshqbqwb4rSjmiYxmYsPl5bsJJre6TG0ZmA50EVDnU60kHVnICUYl+w==";
     "ssh-jump" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
+    unifi = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBP9041Rolix9SO42LZ0w8YHPNhe2G1MiNg2oHY8kdgKSlqkfP+RKARmp0Tb2S+Sw7rSnjKbyGa+8vFQcBf2GwAYxaVlSgnxhsZu9K35tvmrqTiROtZkpyTyNyHFhXRMx+g==";
   };
 
   # Legacy Ed25519 keys — consumed by secrets/secrets.nix (agenix until ryantm/agenix#468)
@@ -44,6 +45,5 @@
     # TrueNAS 27.0.0 middleware provisions default ssh-keygen -A keys (Ed25519/RSA/ECDSA P-256)
     # with no WebUI ECDSA P-384 host-key rotation; revisit once TrueNAS adds native support (#64).
     truenas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrZ1s6+K990tCf/R3OhBjRr66qKbxuRXZ1Z9A4tH6HJ";
-    unifi = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMVfDDTWRHTKAzsLpFfOpqwlevsUHjK/ei6kpNDWwiDX9YBAMlgiAVA10pF7BwaLHpyRRKWQnvnJdQK226aODoUiVP97ZMi1l19g1otTFiBS+mxTFwXyANhsj0XmYFBG9Q==";
   };
 }

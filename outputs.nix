@@ -60,6 +60,13 @@ let
       domain = "home.arpa";
       extraModules = [ ];
     };
+
+    unifi = {
+      role = "server";
+      username = "unifi";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
   };
 
   coreModules = [

@@ -88,6 +88,28 @@
         "type": "github"
       }
     },
+    "blueprint": {
+      "inputs": {
+        "nixpkgs": [
+          "unifi-os-server",
+          "nixpkgs"
+        ],
+        "systems": "systems_3"
+      },
+      "locked": {
+        "lastModified": 1776249299,
+        "narHash": "sha256-Dt9t1TGRmJFc0xVYhttNBD6QsAgHOHCArqGa0AyjrJY=",
+        "owner": "numtide",
+        "repo": "blueprint",
+        "rev": "56131e8628f173d24a27f6d27c0215eff57e40dd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "blueprint",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1789760033,
@@ -482,8 +504,9 @@
         "nixvim": "nixvim",
         "stylix": "stylix",
         "treefmt-nix": "treefmt-nix",
-        "zen-browser": "zen-browser",
-        "wallpapers": "wallpapers"
+        "unifi-os-server": "unifi-os-server",
+        "wallpapers": "wallpapers",
+        "zen-browser": "zen-browser"
       }
     },
     "rust-overlay": {
@@ -573,6 +596,21 @@
         "type": "github"
       }
     },
+    "systems_3": {
+      "locked": {
+        "lastModified": 1681028828,
+        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
     "tinted-kitty": {
       "flake": false,
       "locked": {
@@ -657,6 +695,43 @@
         "type": "github"
       }
     },
+    "unifi-os-server": {
+      "inputs": {
+        "blueprint": "blueprint",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797271326,
+        "narHash": "sha256-LfezN7u1AQKoc6qjGshqqf61H4ARf3voIr0jc3ggjZY=",
+        "owner": "rcambrj",
+        "repo": "unifi-os-server",
+        "rev": "d7b6c42922b281d5faaa415e844f5040c34931ee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rcambrj",
+        "repo": "unifi-os-server",
+        "type": "github"
+      }
+    },
+    "wallpapers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796371781,
+        "narHash": "sha256-kL5rZW7/ysjHiIl53I96BUJbLNlxDshx8v3V/Mms0Pc=",
+        "ref": "refs/heads/main",
+        "rev": "6dc56137707f38d2c1ea944ea34e99157fac6d0b",
+        "revCount": 15,
+        "type": "git",
+        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
+      }
+    },
     "zen-browser": {
       "inputs": {
         "home-manager": "home-manager_2",
@@ -676,22 +751,6 @@
         "owner": "0xc000022070",
         "repo": "zen-browser-flake",
         "type": "github"
-      }
-    },
-    "wallpapers": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796371781,
-        "narHash": "sha256-kL5rZW7/ysjHiIl53I96BUJbLNlxDshx8v3V/Mms0Pc=",
-        "ref": "refs/heads/main",
-        "rev": "6dc56137707f38d2c1ea944ea34e99157fac6d0b",
-        "revCount": 15,
-        "type": "git",
-        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
-      },
-      "original": {
-        "type": "git",
-        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
       }
     }
   },

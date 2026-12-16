@@ -31,6 +31,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    unifi-os-server = {
+      url = "github:rcambrj/unifi-os-server";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Desktop Environment & Theming
     hyprland-scroll-overview = {
       url = "github:yayuuu/hyprland-scroll-overview";

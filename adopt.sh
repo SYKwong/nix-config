@@ -194,9 +194,10 @@ scaffold_host() {
     [ -d "$SCRIPT_DIR/hosts/proxy" ] && mv "$SCRIPT_DIR/hosts/proxy" "$ref_dir/"
     [ -d "$SCRIPT_DIR/hosts/runner" ] && mv "$SCRIPT_DIR/hosts/runner" "$ref_dir/"
     [ -d "$SCRIPT_DIR/hosts/ssh-jump" ] && mv "$SCRIPT_DIR/hosts/ssh-jump" "$ref_dir/"
+    [ -d "$SCRIPT_DIR/hosts/unifi" ] && mv "$SCRIPT_DIR/hosts/unifi" "$ref_dir/"
   else
-    echo "==> Removing author's host directories (framework16, mini-pc-k8, apps, proxy, runner, ssh-jump)..."
-    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8" "$SCRIPT_DIR/hosts/apps" "$SCRIPT_DIR/hosts/proxy" "$SCRIPT_DIR/hosts/runner" "$SCRIPT_DIR/hosts/ssh-jump"
+    echo "==> Removing author's host directories (framework16, mini-pc-k8, apps, proxy, runner, ssh-jump, unifi)..."
+    rm -rf "$SCRIPT_DIR/hosts/framework16" "$SCRIPT_DIR/hosts/mini-pc-k8" "$SCRIPT_DIR/hosts/apps" "$SCRIPT_DIR/hosts/proxy" "$SCRIPT_DIR/hosts/runner" "$SCRIPT_DIR/hosts/ssh-jump" "$SCRIPT_DIR/hosts/unifi"
   fi
 
   local target_host_dir="$SCRIPT_DIR/hosts/$host_name"

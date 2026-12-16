@@ -17,7 +17,6 @@ let
     pkgs.lib.filter (name: (externalHosts ? ${name}) && !(builtins.elem name nixServerHosts))
       [
         "proxmox"
-        "unifi"
       ];
   defaultHosts = defaultAptHosts ++ nixServerHosts;
   truenasHost = if externalHosts ? truenas then "truenas" else "";

@@ -20,7 +20,7 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
   - **Identity:** Represents individual human users' ECDSA P-384 keys (`~/.ssh/id_ecdsa.pub`).
   - **Role:** Automatically imported into `modules/core/ssh.nix` and `hosts/installer/default.nix` for authorized SSH fleet access.
 - **Primary SSH System Keys (`keys.systems`)**:
-  - **Identity:** Represents machine host ECDSA P-384 keys (`/etc/ssh/ssh_host_ecdsa_key.pub`) for both workstations and NixOS server hosts (`apps`, `proxy`, `runner`, `ssh-jump`).
+  - **Identity:** Represents machine host ECDSA P-384 keys (`/etc/ssh/ssh_host_ecdsa_key.pub`) for both workstations and NixOS server hosts (`apps`, `proxy`, `runner`, `ssh-jump`, `unifi`).
   - **Role:** Imported into `modules/profiles/workstation/ssh.nix` to populate `programs.ssh.knownHosts` across workstations (taking precedence over `keys.agenix.systems` when present), and excluded from `secrets/secrets.nix` (`allKeys`) so secrets are never encrypted to bastion or server hosts unless explicitly added under `keys.agenix`.
 - **Agenix & Legacy SSH Fallback Keys (`keys.agenix.users` / `keys.agenix.systems`)**:
   - **Identity:** Ed25519 user (`~/.ssh/id_ed25519.pub`) and workstation host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys.
@@ -29,7 +29,7 @@ Public keys are defined in `secrets/keys.nix` as the single source of truth acro
   - **Identity:** Ed25519 host keys (`/etc/ssh/ssh_host_ed25519_key.pub`) for NixOS server VMs that decrypt server-scoped secrets (`apps`, `proxy`, `runner`).
   - **Role:** Explicitly paired with `keys.agenix.users` for individual server secrets in `secrets/secrets.nix` while staying excluded from `allKeys`, so server VMs never gain decryption access to workstation secrets (`atuin-credentials.age`, `wireguard-fw16.age`, `ssh-jump-fw16.age`).
 - **External Host Keys (`keys.externalHosts`)**:
-  - **Identity:** Represents non-NixOS homelab infrastructure hosts (`proxmox`, `unifi`, `truenas`).
+  - **Identity:** Represents non-NixOS homelab infrastructure hosts (`proxmox`, `truenas`).
   - **Role:** Imported into `modules/profiles/workstation/ssh.nix` to populate workstation `programs.ssh.knownHosts` and SSH aliases only, and intentionally excluded from `secrets/secrets.nix` (`allKeys`) so agenix secrets are never encrypted to external hosts.
 
 Secrets in `secrets/secrets.nix` are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so that you can edit them comfortably as an unprivileged user, while NixOS can decrypt them automatically during boot.

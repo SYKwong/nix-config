@@ -43,6 +43,7 @@ nix-config/
 │   ├── proxy/                  # Proxmox KVM edge proxy & DDNS VM (native Nginx via routes.nix, ACME DNS-01, cloudflare-ddns)
 │   ├── runner/                 # Proxmox KVM GitLab Runner build VM (Podman + native gitlab-runner)
 │   ├── ssh-jump/               # Proxmox KVM WAN SSH bastion (port 22 LAN / port 2222 WAN)
+│   ├── unifi/                  # Proxmox KVM UniFi OS controller VM (Podman + unifi-os-server)
 │   └── installer/              # Custom live ISO host and flake apps (install-nixos)
 │
 ├── modules/                    # Reusable NixOS system modules
@@ -146,6 +147,13 @@ hosts = {
   "ssh-jump" = {
     role = "server";
     username = "ssh-jump";
+    domain = "home.arpa";
+    extraModules = [ ];
+  };
+
+  unifi = {
+    role = "server";
+    username = "unifi";
     domain = "home.arpa";
     extraModules = [ ];
   };

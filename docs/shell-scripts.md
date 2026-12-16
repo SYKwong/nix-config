@@ -86,7 +86,7 @@ If none of the candidate paths contain an initialized `.git` repository, the scr
 
 - **Target Resolution & `./adopt.sh` Compatibility:**
   - `role = "server"` NixOS VMs are discovered dynamically from `hosts` in `outputs.nix`.
-  - Remaining Debian/Ubuntu targets (`proxmox`, `unifi`) are filtered against `keys.externalHosts` in `secrets/keys.nix` (excluding hosts already migrated to NixOS `server` role), so adopted forks start cleanly with an empty list unless hosts are passed on the command line (e.g., `update-homelab proxmox unifi`).
+  - Remaining Debian/Ubuntu targets (`proxmox`) are filtered against `keys.externalHosts` in `secrets/keys.nix` (excluding hosts already migrated to NixOS `server` role), so adopted forks start cleanly with an empty list unless hosts are passed on the command line (e.g., `update-homelab proxmox`).
   - When `truenas` is present in `keys.externalHosts`, default no-argument runs and explicit `truenas` invocations skip TrueNAS OS updates/reboots (which remain WebUI-managed) and handle TrueNAS `dockge` + `/mnt/apps/stacks/*` Compose stacks automatically.
 - **Modes & Flags:**
   - `-c`, `--check`: Read-only status table across targets showing `UPGRADABLE`, `HELD`, `REBOOT`, and `DETAILS` (`apt-get -s upgrade` + `/var/run/reboot-required` on Debian/Ubuntu; `/run/current-system` vs. local flake evaluation + booted-vs-current comparison across `kernel`, `initrd`, `kernel-modules`, `firmware`, and `kernel-params` with mismatch reasons on NixOS VMs), plus a passwordless TrueNAS `dockge` and `/mnt/apps/stacks/*` image-update table.
