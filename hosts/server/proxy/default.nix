@@ -14,7 +14,7 @@ _:
   };
 
   age.secrets.proxy-cloudflare = {
-    file = ../../secrets/proxy-cloudflare.age;
+    file = ../../../secrets/proxy-cloudflare.age;
     mode = "0400";
   };
 }

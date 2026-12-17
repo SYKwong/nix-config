@@ -127,7 +127,7 @@ in
           coreModules
           ++ roleModules.${role}
           ++ [
-            ./hosts/${name}
+            ./hosts/${role}/${name}
           ]
           ++ (info.extraModules or [ ]);
       }

@@ -2,7 +2,7 @@
 
 {
   age.secrets.runner-gitlab = {
-    file = ../../secrets/runner-gitlab.age;
+    file = ../../../secrets/runner-gitlab.age;
     mode = "0400";
   };
 

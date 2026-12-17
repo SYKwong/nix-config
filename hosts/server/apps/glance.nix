@@ -21,11 +21,11 @@ in
 
   age.secrets = {
     apps-glance = {
-      file = ../../secrets/apps-glance.age;
+      file = ../../../secrets/apps-glance.age;
       mode = "0400";
     };
     "apps-glance-services.yml" = {
-      file = ../../secrets/apps-glance-services.age;
+      file = ../../../secrets/apps-glance-services.age;
       owner = "glance";
       group = "glance";
       mode = "0400";

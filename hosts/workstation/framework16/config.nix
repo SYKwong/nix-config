@@ -12,10 +12,10 @@
   };
 
   age.secrets = {
-    wireguard-fw16.file = ../../secrets/wireguard-fw16.age;
+    wireguard-fw16.file = ../../../secrets/wireguard-fw16.age;
 
     ssh-jump-fw16 = {
-      file = ../../secrets/ssh-jump-fw16.age;
+      file = ../../../secrets/ssh-jump-fw16.age;
       owner = username;
       group = "users";
       mode = "0400";
