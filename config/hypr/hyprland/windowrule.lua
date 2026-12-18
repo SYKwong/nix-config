@@ -9,8 +9,8 @@ hl.window_rule({
 })
 
 hl.window_rule({
-	name = "mpv-force-opaque",
-	match = { class = "^(mpv)$" },
+	name = "media-force-opaque",
+	match = { class = "^(mpv|org.jellyfin.JellyfinDesktop)$" },
 	force_rgbx = true,
 	opaque = true,
 })
