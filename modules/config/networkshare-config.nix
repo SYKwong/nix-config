@@ -32,8 +32,10 @@ let
         "_netdev"
         "noatime"
         "soft"
-        "timeo=100"
+        "softreval"
+        "timeo=30"
         "retrans=2"
+        "retry=0"
         "x-systemd.mount-timeout=10s"
       ]
       ++ extraOptions;

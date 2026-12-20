@@ -6,6 +6,11 @@
 }:
 
 {
+  # Override nixos-hardware's 0x10 (DC_DISABLE_PSR) to also disable PSR-SU (0x200)
+  # and Panel Replay (0x400), preventing dmub_replay_enable resume warnings/lag
+  # while keeping Display IPS (0x800) enabled.
+  boot.kernelParams = lib.mkAfter [ "amdgpu.dcdebugmask=0x610" ];
+
   custom.vpn.wireguard = {
     enable = true;
     configFile = config.age.secrets.wireguard-fw16.path;
