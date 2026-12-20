@@ -48,15 +48,6 @@ in
       '';
     };
 
-    "dockge.kyle-kwong.com" = {
-      name = "Dockge";
-      proxyPass = "http://${truenasAddress}:5001";
-      extraConfig = ''
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-      '';
-    };
-
     "jellyfin.kyle-kwong.com" = {
       name = "Jellyfin";
       proxyPass = "http://${truenasAddress}:8096";

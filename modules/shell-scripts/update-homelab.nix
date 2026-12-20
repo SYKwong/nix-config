@@ -19,7 +19,6 @@ let
         "proxmox"
       ];
   defaultHosts = defaultAptHosts ++ nixServerHosts;
-  truenasHost = if externalHosts ? truenas then "truenas" else "";
   nixosRebootReasonsSnippet = buildNixosRebootReasonsSnippet "/run/current-system";
 in
 pkgs.writeShellApplication {
@@ -39,16 +38,13 @@ pkgs.writeShellApplication {
     REPO="${config_path}"
     NIXOS_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg nixServerHosts})
     DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultHosts})
-    TRUENAS_HOST=${pkgs.lib.escapeShellArg truenasHost}
-    TRUENAS_STACKS_DIR="/mnt/apps/stacks"
 
     print_usage() {
       cat <<EOF
     Usage: update-homelab [OPTIONS] [HOST...]
 
-    Check and update Debian/Ubuntu homelab hosts (apt), NixOS server VMs
-    (nixos-rebuild --target-host), and Docker Compose stacks under
-    $TRUENAS_STACKS_DIR over SSH.
+    Check and update Debian/Ubuntu homelab hosts (apt) and NixOS server VMs
+    (nixos-rebuild --target-host) over SSH.
 
     Default behavior (no arguments):
       1. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
@@ -59,32 +55,23 @@ pkgs.writeShellApplication {
       2. NixOS server VMs: compares /run/current-system against the local flake
          evaluation ($REPO) and deploys with 'nixos-rebuild switch --target-host --sudo'
          when outdated.
-      3. Docker Compose stacks ('$TRUENAS_HOST:$TRUENAS_STACKS_DIR'): pre-checks
-         passwordlessly for image updates and only pulls/recreates Compose stacks
-         that have updates available (TrueNAS OS and native TrueNAS apps such as
-         Dockge remain WebUI-managed).
       - Never runs dist-upgrade/full-upgrade (major apt upgrades remain manual)
       - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
-      - Never updates or reboots TrueNAS OS or native TrueNAS apps (managed via WebUI)
+      - Never updates or reboots TrueNAS (managed via WebUI and doco-cd + Renovate)
 
     Default hosts: ''${DEFAULT_HOSTS[*]:-none}
     NixOS server hosts: ''${NIXOS_HOSTS[*]:-none}
-    Docker Compose stacks host: ''${TRUENAS_HOST:-none}
 
     Options:
-      -c,  --check        Read-only status check (apt/NixOS updates, reboot flags, and Docker Compose stacks)
-      -d,  --docker       Docker Compose mode: skip host updates; check (-c) or live-pull/update running Compose stacks under $TRUENAS_STACKS_DIR (optional stack names)
-      -i,  --interactive  Prompt [y/N] before applying host updates or each Compose stack update
+      -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
+      -i,  --interactive  Prompt [y/N] before applying updates to each host
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
       -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
       -h,  --help         Show this help message
 
     Examples:
-      update-homelab --check                  # Inspect pending updates, NixOS drift, and Compose stacks
-      update-homelab                          # Update default hosts (apt + NixOS) and outdated Compose stacks
-      update-homelab -d                       # Live-pull and update all running Compose stacks
-      update-homelab -d -c                    # Passwordlessly check Compose stack image updates
-      update-homelab -d -i downloads jellyfin # Interactively update specific Compose stacks only
+      update-homelab --check                  # Inspect pending updates and NixOS drift
+      update-homelab                          # Update default hosts (apt + NixOS)
       update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
       update-homelab -r proxmox               # Reboot proxmox only
       update-homelab -ra                      # Reboot only hosts with a pending boot/system reboot
@@ -381,276 +368,7 @@ pkgs.writeShellApplication {
       fi
     }
 
-    probe_compose_stacks() {
-      local probe_script
-      local encoded_probe_script
-
-      IFS= read -r -d "" probe_script <<'EOF' || true
-    import json
-    import os
-    import re
-    import subprocess
-
-
-    def normalize_image(ref):
-      ref = ref.strip().strip('"\x27')
-      if not ref or "@" in ref:
-        return ref
-      for prefix in ("docker.io/library/", "docker.io/"):
-        if ref.startswith(prefix):
-          ref = ref[len(prefix):]
-      last_slash = ref.rfind("/")
-      last_colon = ref.rfind(":")
-      if last_colon <= last_slash:
-        ref += ":latest"
-      return ref
-
-
-    images = json.loads(subprocess.check_output(["midclt", "call", "app.image.query"], text=True))
-    update_map = {}
-    for img in images:
-      for tag in img.get("repo_tags") or []:
-        update_map[normalize_image(tag)] = bool(img.get("update_available"))
-
-    stacks_dir = os.environ["TRUENAS_STACKS_DIR"]
-    if os.path.isdir(stacks_dir):
-      for entry in sorted(os.listdir(stacks_dir)):
-        sdir = os.path.join(stacks_dir, entry)
-        if not os.path.isdir(sdir):
-          continue
-        compose_path = None
-        for candidate in ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"):
-          p = os.path.join(sdir, candidate)
-          if os.path.isfile(p):
-            compose_path = p
-            break
-        if not compose_path:
-          continue
-        outdated = []
-        with open(compose_path, "r", encoding="utf-8", errors="ignore") as f:
-          for line in f:
-            m = re.match(r"^\s*image\s*:\s*([^#\s]+)", line)
-            if not m:
-              continue
-            norm = normalize_image(m.group(1))
-            if update_map.get(norm) and norm not in outdated:
-              outdated.append(norm)
-        detail = ", ".join(outdated) if outdated else "up to date"
-        print(f"{entry}\t{len(outdated)}\t{compose_path}\t{detail}")
-    EOF
-      encoded_probe_script=$(printf '%s' "$probe_script" | base64 -w 0)
-
-      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$TRUENAS_HOST" \
-        "TRUENAS_STACKS_DIR='$TRUENAS_STACKS_DIR' python3 -c \"import base64; exec(base64.b64decode('$encoded_probe_script').decode())\""
-    }
-
-    select_compose_targets() {
-      local rows="$1"
-      shift
-      local requested_name
-      local matched_row
-      local missing_target=false
-
-      if [ "$#" -eq 0 ]; then
-        printf '%s\n' "$rows"
-        return 0
-      fi
-
-      for requested_name in "$@"; do
-        if matched_row=$(
-          awk -F'\t' -v target="$requested_name" '$1 == target { print; found = 1 } END { exit !found }' <<<"$rows"
-        ); then
-          printf '%s\n' "$matched_row"
-        else
-          log_error "Compose stack '$requested_name' not found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR." >&2
-          missing_target=true
-        fi
-      done
-
-      [ "$missing_target" = false ]
-    }
-
-    check_compose_stacks() {
-      local rows
-      local selected_rows
-      local stack_name
-      local update_count
-      local _compose_path
-      local details
-
-      if [ -z "$TRUENAS_HOST" ]; then
-        log_error "No Docker stacks host configured in secrets/keys.nix (externalHosts.truenas)."
-        return 1
-      fi
-
-      if ! rows=$(probe_compose_stacks); then
-        log_error "Failed to query Compose stacks on $TRUENAS_HOST."
-        return 1
-      fi
-
-      if ! selected_rows=$(select_compose_targets "$rows" "$@"); then
-        return 1
-      fi
-
-      if [ -z "$selected_rows" ]; then
-        log_info "No Compose stacks found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR."
-        return 0
-      fi
-
-      printf "%b%-16s %-10s %s%b\n" "$BOLD" "COMPOSE STACK" "UPDATES" "DETAILS" "$RESET"
-      while IFS=$'\t' read -r stack_name update_count _compose_path details; do
-        [ -n "$stack_name" ] || continue
-        printf "%-16s %-10s %s\n" "$stack_name" "$update_count" "$details"
-      done <<<"$selected_rows"
-    }
-
-    update_compose_stacks_remote() {
-      local selected_stacks_b64
-      local remote_compose_script
-      local encoded_compose_script
-
-      selected_stacks_b64=$(printf '%s\n' "$@" | base64 -w 0)
-      IFS= read -r -d "" remote_compose_script <<'EOF' || true
-    set -euo pipefail
-
-    if [ "$(id -u)" -eq 0 ] || [ -w /var/run/docker.sock ]; then
-      run_docker() { docker "$@"; }
-    else
-      sudo -v
-      run_docker() { sudo docker "$@"; }
-    fi
-
-    stacks_json=$(run_docker compose ls --format json)
-    running_map=$(
-      STACKS_JSON="$stacks_json" TRUENAS_STACKS_DIR="$TRUENAS_STACKS_DIR" python3 - <<'PY'
-    import json
-    import os
-
-    prefix = os.environ["TRUENAS_STACKS_DIR"].rstrip("/") + "/"
-    projects = json.loads(os.environ["STACKS_JSON"] or "[]")
-    for proj in projects:
-      name = proj.get("Name") or ""
-      config_files = proj.get("ConfigFiles") or ""
-      files = [f.strip() for f in config_files.split(",") if f.strip()]
-      if name and files and all(f.startswith(prefix) for f in files):
-        print(f"{name}\t{','.join(files)}")
-    PY
-    )
-
-    decoded_targets=$(printf '%s' "$SELECTED_STACKS_B64" | base64 -d)
-    updated_any=false
-    failed_stacks=()
-
-    while IFS= read -r stack_name; do
-      [ -n "$stack_name" ] || continue
-      config_files=$(
-        awk -F'\t' -v target="$stack_name" '$1 == target { print $2; found = 1; exit } END { exit !found }' <<<"$running_map" || true
-      )
-      if [ -z "$config_files" ]; then
-        printf 'Warning: Skipping %s: stack is not currently running under %s.\n' "$stack_name" "$TRUENAS_STACKS_DIR" >&2
-        continue
-      fi
-
-      IFS=',' read -r -a file_list <<<"$config_files"
-      compose_args=()
-      for compose_file in "''${file_list[@]}"; do
-        compose_args+=(-f "$compose_file")
-      done
-
-      printf 'Updating Compose stack %s...\n' "$stack_name"
-      if (
-        cd "$(dirname "''${file_list[0]}")"
-        run_docker compose "''${compose_args[@]}" pull --ignore-buildable
-        run_docker compose "''${compose_args[@]}" up -d
-      ); then
-        updated_any=true
-      else
-        printf 'Error: Failed to update Compose stack %s.\n' "$stack_name" >&2
-        failed_stacks+=("$stack_name")
-      fi
-    done <<<"$decoded_targets"
-
-    if [ "$updated_any" = true ]; then
-      printf 'Pruning dangling Docker images on %s...\n' "$(hostname)"
-      run_docker image prune -f
-    fi
-
-    if [ "''${#failed_stacks[@]}" -gt 0 ]; then
-      printf 'Failed stacks: %s\n' "''${failed_stacks[*]}" >&2
-      exit 1
-    fi
-    EOF
-      encoded_compose_script=$(printf '%s' "$remote_compose_script" | base64 -w 0)
-
-      ssh -t -o ConnectTimeout=5 "$TRUENAS_HOST" \
-        "SELECTED_STACKS_B64='$selected_stacks_b64' TRUENAS_STACKS_DIR='$TRUENAS_STACKS_DIR' bash -c \"\$(printf '%s' '$encoded_compose_script' | base64 -d)\""
-    }
-
-    update_compose_stacks() {
-      local confirm_each="$1"
-      local force_all="$2"
-      shift 2
-      local rows
-      local selected_rows
-      local stack_name
-      local update_count
-      local _compose_path
-      local details
-      local reply
-      local selected_compose_stacks=()
-
-      if [ -z "$TRUENAS_HOST" ]; then
-        log_error "No Docker stacks host configured in secrets/keys.nix (externalHosts.truenas)."
-        return 1
-      fi
-
-      if ! rows=$(probe_compose_stacks); then
-        log_error "Failed to query Compose stacks on $TRUENAS_HOST."
-        return 1
-      fi
-
-      if ! selected_rows=$(select_compose_targets "$rows" "$@"); then
-        return 1
-      fi
-
-      if [ -z "$selected_rows" ]; then
-        log_info "No Compose stacks found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR."
-        return 0
-      fi
-
-      while IFS=$'\t' read -r -u 3 stack_name update_count _compose_path details; do
-        [ -n "$stack_name" ] || continue
-
-        if [ "$force_all" = false ] && [ "$update_count" -eq 0 ]; then
-          log_info "$TRUENAS_HOST/$stack_name: Already up to date."
-          continue
-        fi
-
-        if [ "$confirm_each" = true ]; then
-          printf "Update Compose stack %s (%s)? [y/N] " "$stack_name" "$details"
-          IFS= read -r reply || reply=""
-          case "$reply" in
-            y|Y|yes|YES) ;;
-            *)
-              log_info "Skipped Compose stack $stack_name."
-              continue
-              ;;
-          esac
-        fi
-
-        selected_compose_stacks+=("$stack_name")
-      done 3<<<"$selected_rows"
-
-      if [ "''${#selected_compose_stacks[@]}" -eq 0 ]; then
-        log_info "$TRUENAS_HOST: All Compose stacks already up to date."
-        return 0
-      fi
-
-      update_compose_stacks_remote "''${selected_compose_stacks[@]}"
-    }
-
     check_only=false
-    docker_only=false
     confirm_each_host=false
     reboot_only=false
     reboot_all_pending=false
@@ -660,10 +378,6 @@ pkgs.writeShellApplication {
       case "$1" in
         -c|--check)
           check_only=true
-          shift
-          ;;
-        -d|--docker)
-          docker_only=true
           shift
           ;;
         -i|--interactive)
@@ -695,14 +409,14 @@ pkgs.writeShellApplication {
     done
 
     if [ "$reboot_all_pending" = true ]; then
-      if [ "$check_only" = true ] || [ "$docker_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_only" = true ] || [ "''${#target_hosts[@]}" -gt 0 ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_only" = true ] || [ "''${#target_hosts[@]}" -gt 0 ]; then
         log_error "--reboot-all cannot be combined with other flags or host arguments."
         exit 1
       fi
     fi
 
     if [ "$reboot_only" = true ]; then
-      if [ "$check_only" = true ] || [ "$docker_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_all_pending" = true ]; then
+      if [ "$check_only" = true ] || [ "$confirm_each_host" = true ] || [ "$reboot_all_pending" = true ]; then
         log_error "--reboot cannot be combined with other flags."
         exit 1
       fi
@@ -713,32 +427,7 @@ pkgs.writeShellApplication {
       fi
     fi
 
-    if [ "$docker_only" = true ]; then
-      if [ "$check_only" = true ]; then
-        if [ "''${#target_hosts[@]}" -gt 0 ]; then
-          check_compose_stacks "''${target_hosts[@]}"
-        else
-          check_compose_stacks
-        fi
-        exit $?
-      fi
-
-      if [ "''${#target_hosts[@]}" -gt 0 ]; then
-        update_compose_stacks "$confirm_each_host" true "''${target_hosts[@]}"
-      else
-        update_compose_stacks "$confirm_each_host" true
-      fi
-      docker_exit=$?
-      if [ "$docker_exit" -eq 0 ]; then
-        log_success "Compose stack update complete."
-      fi
-      exit "$docker_exit"
-    fi
-
-    explicit_hosts=false
-    if [ "''${#target_hosts[@]}" -gt 0 ]; then
-      explicit_hosts=true
-    else
+    if [ "''${#target_hosts[@]}" -eq 0 ]; then
       target_hosts=("''${DEFAULT_HOSTS[@]}")
     fi
 
@@ -750,11 +439,6 @@ pkgs.writeShellApplication {
     if [ "$reboot_all_pending" = true ]; then
       reboot_pending_hosts "''${target_hosts[@]}"
       exit $?
-    fi
-
-    include_compose_stacks=false
-    if [ "$explicit_hosts" = false ] && [ -n "$TRUENAS_HOST" ]; then
-      include_compose_stacks=true
     fi
 
     failed_hosts=()
@@ -900,12 +584,6 @@ pkgs.writeShellApplication {
     done
 
     if [ "$check_only" = true ]; then
-      if [ "$include_compose_stacks" = true ]; then
-        echo ""
-        if ! check_compose_stacks; then
-          failed_hosts+=("compose-stacks")
-        fi
-      fi
       if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
         echo ""
         log_warn "Pending reboot required on: ''${reboot_hosts[*]} (run 'update-homelab -r <host>' or 'update-homelab -ra' when ready)."
@@ -920,13 +598,6 @@ pkgs.writeShellApplication {
         exit 1
       fi
       exit 0
-    fi
-
-    if [ "$include_compose_stacks" = true ]; then
-      echo ""
-      if ! update_compose_stacks "$confirm_each_host" false; then
-        failed_hosts+=("compose-stacks")
-      fi
     fi
 
     echo ""
