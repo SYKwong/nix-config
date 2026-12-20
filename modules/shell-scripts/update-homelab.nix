@@ -47,7 +47,8 @@ pkgs.writeShellApplication {
     Usage: update-homelab [OPTIONS] [HOST...]
 
     Check and update Debian/Ubuntu homelab hosts (apt), NixOS server VMs
-    (nixos-rebuild --target-host), and TrueNAS Dockge / Compose stacks over SSH.
+    (nixos-rebuild --target-host), and Docker Compose stacks under
+    $TRUENAS_STACKS_DIR over SSH.
 
     Default behavior (no arguments):
       1. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
@@ -58,32 +59,32 @@ pkgs.writeShellApplication {
       2. NixOS server VMs: compares /run/current-system against the local flake
          evaluation ($REPO) and deploys with 'nixos-rebuild switch --target-host --sudo'
          when outdated.
-      3. TrueNAS Dockge & Compose stacks ('$TRUENAS_HOST'): pre-checks passwordlessly
-         via 'midclt' (app.query + app.image.query) and only updates 'dockge' (via
-         midclt) or Compose stacks under $TRUENAS_STACKS_DIR that have image updates
-         available (TrueNAS OS updates remain WebUI-managed).
+      3. Docker Compose stacks ('$TRUENAS_HOST:$TRUENAS_STACKS_DIR'): pre-checks
+         passwordlessly for image updates and only pulls/recreates Compose stacks
+         that have updates available (TrueNAS OS and native TrueNAS apps such as
+         Dockge remain WebUI-managed).
       - Never runs dist-upgrade/full-upgrade (major apt upgrades remain manual)
       - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
-      - Skips TrueNAS OS updates/reboots (managed via WebUI)
+      - Never updates or reboots TrueNAS OS or native TrueNAS apps (managed via WebUI)
 
     Default hosts: ''${DEFAULT_HOSTS[*]:-none}
     NixOS server hosts: ''${NIXOS_HOSTS[*]:-none}
-    TrueNAS stacks host: ''${TRUENAS_HOST:-none}
+    Docker Compose stacks host: ''${TRUENAS_HOST:-none}
 
     Options:
-      -c,  --check        Read-only status check (apt/NixOS updates, reboot flags, and TrueNAS Dockge/stacks)
-      -d,  --docker       TrueNAS Docker/Dockge mode: skip host updates; check (-c) or live-pull/update 'dockge' and running Compose stacks under $TRUENAS_STACKS_DIR (optional stack names)
-      -i,  --interactive  Prompt [y/N] before applying host updates or each TrueNAS stack update
+      -c,  --check        Read-only status check (apt/NixOS updates, reboot flags, and Docker Compose stacks)
+      -d,  --docker       Docker Compose mode: skip host updates; check (-c) or live-pull/update running Compose stacks under $TRUENAS_STACKS_DIR (optional stack names)
+      -i,  --interactive  Prompt [y/N] before applying host updates or each Compose stack update
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
       -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
       -h,  --help         Show this help message
 
     Examples:
-      update-homelab --check                  # Inspect pending updates, NixOS drift, and TrueNAS Dockge/stacks
-      update-homelab                          # Update default hosts (apt + NixOS) and outdated TrueNAS stacks
-      update-homelab -d                       # Update Dockge (midclt) and all running TrueNAS Compose stacks
-      update-homelab -d -c                    # Passwordlessly check TrueNAS Dockge and stack image updates
-      update-homelab -d -i dockge downloads   # Interactively update specific TrueNAS targets only
+      update-homelab --check                  # Inspect pending updates, NixOS drift, and Compose stacks
+      update-homelab                          # Update default hosts (apt + NixOS) and outdated Compose stacks
+      update-homelab -d                       # Live-pull and update all running Compose stacks
+      update-homelab -d -c                    # Passwordlessly check Compose stack image updates
+      update-homelab -d -i downloads jellyfin # Interactively update specific Compose stacks only
       update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
       update-homelab -r proxmox               # Reboot proxmox only
       update-homelab -ra                      # Reboot only hosts with a pending boot/system reboot
@@ -380,7 +381,7 @@ pkgs.writeShellApplication {
       fi
     }
 
-    probe_truenas_stacks() {
+    probe_compose_stacks() {
       local probe_script
       local encoded_probe_script
 
@@ -405,31 +406,11 @@ pkgs.writeShellApplication {
       return ref
 
 
-    apps = json.loads(subprocess.check_output(["midclt", "call", "app.query"], text=True))
     images = json.loads(subprocess.check_output(["midclt", "call", "app.image.query"], text=True))
     update_map = {}
     for img in images:
       for tag in img.get("repo_tags") or []:
         update_map[normalize_image(tag)] = bool(img.get("update_available"))
-
-    for app in apps:
-      if app.get("name") != "dockge":
-        continue
-      state = app.get("state", "UNKNOWN")
-      is_custom = bool(app.get("custom_app"))
-      imgs = app.get("active_workloads", {}).get("images") or []
-      outdated_imgs = []
-      for i in imgs:
-        norm = normalize_image(i)
-        if update_map.get(norm) and norm not in outdated_imgs:
-          outdated_imgs.append(norm)
-      if is_custom:
-        has_update = bool(app.get("image_updates_available")) or bool(outdated_imgs)
-      else:
-        has_update = bool(app.get("upgrade_available") or app.get("image_updates_available") or outdated_imgs)
-      detail = ", ".join(outdated_imgs) if outdated_imgs else (", ".join(imgs) if imgs else "-")
-      kind = "custom-app" if is_custom else "catalog-app"
-      print(f"app\tdockge\t{state}\t{1 if has_update else 0}\t{kind}\t{detail}")
 
     stacks_dir = os.environ["TRUENAS_STACKS_DIR"]
     if os.path.isdir(stacks_dir):
@@ -455,7 +436,7 @@ pkgs.writeShellApplication {
             if update_map.get(norm) and norm not in outdated:
               outdated.append(norm)
         detail = ", ".join(outdated) if outdated else "up to date"
-        print(f"stack\t{entry}\tcompose\t{len(outdated)}\t{compose_path}\t{detail}")
+        print(f"{entry}\t{len(outdated)}\t{compose_path}\t{detail}")
     EOF
       encoded_probe_script=$(printf '%s' "$probe_script" | base64 -w 0)
 
@@ -463,7 +444,7 @@ pkgs.writeShellApplication {
         "TRUENAS_STACKS_DIR='$TRUENAS_STACKS_DIR' python3 -c \"import base64; exec(base64.b64decode('$encoded_probe_script').decode())\""
     }
 
-    select_truenas_targets() {
+    select_compose_targets() {
       local rows="$1"
       shift
       local requested_name
@@ -477,11 +458,11 @@ pkgs.writeShellApplication {
 
       for requested_name in "$@"; do
         if matched_row=$(
-          awk -F'\t' -v target="$requested_name" '$2 == target { print; found = 1 } END { exit !found }' <<<"$rows"
+          awk -F'\t' -v target="$requested_name" '$1 == target { print; found = 1 } END { exit !found }' <<<"$rows"
         ); then
           printf '%s\n' "$matched_row"
         else
-          log_error "TrueNAS target '$requested_name' not found on $TRUENAS_HOST." >&2
+          log_error "Compose stack '$requested_name' not found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR." >&2
           missing_target=true
         fi
       done
@@ -489,127 +470,41 @@ pkgs.writeShellApplication {
       [ "$missing_target" = false ]
     }
 
-    check_truenas_stacks() {
+    check_compose_stacks() {
       local rows
       local selected_rows
-      local row_type
-      local target_name
-      local target_state
+      local stack_name
       local update_count
-      local target_kind
+      local _compose_path
       local details
-      local display_state
 
       if [ -z "$TRUENAS_HOST" ]; then
-        log_error "No TrueNAS host configured in secrets/keys.nix (externalHosts.truenas)."
+        log_error "No Docker stacks host configured in secrets/keys.nix (externalHosts.truenas)."
         return 1
       fi
 
-      if ! rows=$(probe_truenas_stacks); then
-        log_error "Failed to query TrueNAS stacks on $TRUENAS_HOST."
+      if ! rows=$(probe_compose_stacks); then
+        log_error "Failed to query Compose stacks on $TRUENAS_HOST."
         return 1
       fi
 
-      if ! selected_rows=$(select_truenas_targets "$rows" "$@"); then
+      if ! selected_rows=$(select_compose_targets "$rows" "$@"); then
         return 1
       fi
 
       if [ -z "$selected_rows" ]; then
-        log_info "No TrueNAS Dockge app or Compose stacks found on $TRUENAS_HOST."
+        log_info "No Compose stacks found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR."
         return 0
       fi
 
-      printf "%b%-16s %-12s %-12s %-10s %s%b\n" "$BOLD" "TRUENAS TARGET" "TYPE" "STATE" "UPDATES" "DETAILS" "$RESET"
-      while IFS=$'\t' read -r row_type target_name target_state update_count target_kind details; do
-        [ -n "$target_name" ] || continue
-        if [ "$row_type" = "app" ]; then
-          display_state="$target_state"
-        else
-          display_state="stack"
-          target_kind="compose"
-        fi
-        printf "%-16s %-12s %-12s %-10s %s\n" "$target_name" "$target_kind" "$display_state" "$update_count" "$details"
+      printf "%b%-16s %-10s %s%b\n" "$BOLD" "COMPOSE STACK" "UPDATES" "DETAILS" "$RESET"
+      while IFS=$'\t' read -r stack_name update_count _compose_path details; do
+        [ -n "$stack_name" ] || continue
+        printf "%-16s %-10s %s\n" "$stack_name" "$update_count" "$details"
       done <<<"$selected_rows"
     }
 
-    update_truenas_dockge_app() {
-      local app_kind="$1"
-      local app_state="$2"
-      local dockge_script
-      local encoded_dockge_script
-
-      if [ "$app_state" != "RUNNING" ]; then
-        log_warn "Skipping dockge (state: $app_state); start it in TrueNAS WebUI before updating."
-        return 0
-      fi
-
-      IFS= read -r -d "" dockge_script <<'EOF' || true
-    import json
-    import os
-    import subprocess
-
-
-    def normalize_image(ref):
-      ref = ref.strip().strip('"\x27')
-      if not ref or "@" in ref:
-        return ref
-      for prefix in ("docker.io/library/", "docker.io/"):
-        if ref.startswith(prefix):
-          ref = ref[len(prefix):]
-      last_slash = ref.rfind("/")
-      last_colon = ref.rfind(":")
-      if last_colon <= last_slash:
-        ref += ":latest"
-      return ref
-
-
-    def get_dockge_entry():
-      apps = json.loads(subprocess.check_output(["midclt", "call", "app.query"], text=True))
-      for app in apps:
-        if app.get("name") == "dockge":
-          return app
-      raise RuntimeError("dockge app not found via midclt app.query")
-
-
-    def get_dockge_image_ids():
-      app = get_dockge_entry()
-      imgs = {normalize_image(i) for i in (app.get("active_workloads", {}).get("images") or [])}
-      images = json.loads(subprocess.check_output(["midclt", "call", "app.image.query"], text=True))
-      return sorted({
-        img["id"]
-        for img in images
-        if any(normalize_image(tag) in imgs for tag in (img.get("repo_tags") or []))
-      })
-
-
-    app_kind = os.environ["DOCKGE_KIND"]
-    if app_kind == "custom-app":
-      before_ids = get_dockge_image_ids()
-      subprocess.check_call(
-        ["midclt", "call", "-j", "-jp", "description", "app.pull_images", "dockge", json.dumps({"redeploy": False})]
-      )
-      after_ids = get_dockge_image_ids()
-      if after_ids != before_ids:
-        print("New image pulled for dockge; redeploying via TrueNAS middleware...")
-        subprocess.check_call(["midclt", "call", "-j", "-jp", "description", "app.redeploy", "dockge"])
-      else:
-        print("dockge: Already up to date (no redeploy needed).")
-    else:
-      app = get_dockge_entry()
-      if app.get("upgrade_available"):
-        print("Upgrading dockge catalog app via TrueNAS middleware...")
-        subprocess.check_call(["midclt", "call", "-j", "-jp", "description", "app.upgrade", "dockge"])
-      else:
-        print("dockge: Already up to date.")
-    EOF
-      encoded_dockge_script=$(printf '%s' "$dockge_script" | base64 -w 0)
-
-      log_info "Checking/updating TrueNAS Dockge app ($TRUENAS_HOST via midclt)..."
-      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$TRUENAS_HOST" \
-        "DOCKGE_KIND='$app_kind' python3 -c \"import base64; exec(base64.b64decode('$encoded_dockge_script').decode())\""
-    }
-
-    update_truenas_compose_stacks() {
+    update_compose_stacks_remote() {
       local selected_stacks_b64
       local remote_compose_script
       local encoded_compose_script
@@ -662,7 +557,7 @@ pkgs.writeShellApplication {
         compose_args+=(-f "$compose_file")
       done
 
-      printf 'Updating TrueNAS Compose stack %s...\n' "$stack_name"
+      printf 'Updating Compose stack %s...\n' "$stack_name"
       if (
         cd "$(dirname "''${file_list[0]}")"
         run_docker compose "''${compose_args[@]}" pull --ignore-buildable
@@ -670,7 +565,7 @@ pkgs.writeShellApplication {
       ); then
         updated_any=true
       else
-        printf 'Error: Failed to update TrueNAS Compose stack %s.\n' "$stack_name" >&2
+        printf 'Error: Failed to update Compose stack %s.\n' "$stack_name" >&2
         failed_stacks+=("$stack_name")
       fi
     done <<<"$decoded_targets"
@@ -691,93 +586,67 @@ pkgs.writeShellApplication {
         "SELECTED_STACKS_B64='$selected_stacks_b64' TRUENAS_STACKS_DIR='$TRUENAS_STACKS_DIR' bash -c \"\$(printf '%s' '$encoded_compose_script' | base64 -d)\""
     }
 
-    update_truenas_stacks() {
+    update_compose_stacks() {
       local confirm_each="$1"
       local force_all="$2"
       shift 2
       local rows
       local selected_rows
-      local row_type
-      local target_name
-      local target_state
+      local stack_name
       local update_count
-      local target_kind
+      local _compose_path
       local details
       local reply
-      local update_dockge=false
-      local dockge_kind=""
-      local dockge_state=""
       local selected_compose_stacks=()
-      local failed=false
 
       if [ -z "$TRUENAS_HOST" ]; then
-        log_error "No TrueNAS host configured in secrets/keys.nix (externalHosts.truenas)."
+        log_error "No Docker stacks host configured in secrets/keys.nix (externalHosts.truenas)."
         return 1
       fi
 
-      if ! rows=$(probe_truenas_stacks); then
-        log_error "Failed to query TrueNAS stacks on $TRUENAS_HOST."
+      if ! rows=$(probe_compose_stacks); then
+        log_error "Failed to query Compose stacks on $TRUENAS_HOST."
         return 1
       fi
 
-      if ! selected_rows=$(select_truenas_targets "$rows" "$@"); then
+      if ! selected_rows=$(select_compose_targets "$rows" "$@"); then
         return 1
       fi
 
       if [ -z "$selected_rows" ]; then
-        log_info "No TrueNAS Dockge app or Compose stacks found on $TRUENAS_HOST."
+        log_info "No Compose stacks found under $TRUENAS_HOST:$TRUENAS_STACKS_DIR."
         return 0
       fi
 
-      while IFS=$'\t' read -r -u 3 row_type target_name target_state update_count target_kind details; do
-        [ -n "$target_name" ] || continue
+      while IFS=$'\t' read -r -u 3 stack_name update_count _compose_path details; do
+        [ -n "$stack_name" ] || continue
 
         if [ "$force_all" = false ] && [ "$update_count" -eq 0 ]; then
-          log_info "$TRUENAS_HOST/$target_name: Already up to date."
+          log_info "$TRUENAS_HOST/$stack_name: Already up to date."
           continue
         fi
 
         if [ "$confirm_each" = true ]; then
-          printf "Update TrueNAS %s (%s)? [y/N] " "$target_name" "$details"
+          printf "Update Compose stack %s (%s)? [y/N] " "$stack_name" "$details"
           IFS= read -r reply || reply=""
           case "$reply" in
             y|Y|yes|YES) ;;
             *)
-              log_info "Skipped TrueNAS $target_name."
+              log_info "Skipped Compose stack $stack_name."
               continue
               ;;
           esac
         fi
 
-        if [ "$row_type" = "app" ] && [ "$target_name" = "dockge" ]; then
-          update_dockge=true
-          dockge_kind="$target_kind"
-          dockge_state="$target_state"
-        elif [ "$row_type" = "stack" ]; then
-          selected_compose_stacks+=("$target_name")
-        fi
+        selected_compose_stacks+=("$stack_name")
       done 3<<<"$selected_rows"
 
-      if [ "$update_dockge" = false ] && [ "''${#selected_compose_stacks[@]}" -eq 0 ]; then
-        log_info "$TRUENAS_HOST: All Dockge targets already up to date."
+      if [ "''${#selected_compose_stacks[@]}" -eq 0 ]; then
+        log_info "$TRUENAS_HOST: All Compose stacks already up to date."
         return 0
       fi
 
-      if [ "$update_dockge" = true ]; then
-        if ! update_truenas_dockge_app "$dockge_kind" "$dockge_state"; then
-          log_error "Failed to update Dockge app on $TRUENAS_HOST."
-          failed=true
-        fi
-      fi
-
-      if [ "''${#selected_compose_stacks[@]}" -gt 0 ]; then
-        if ! update_truenas_compose_stacks "''${selected_compose_stacks[@]}"; then
-          log_error "Failed to update TrueNAS Compose stacks on $TRUENAS_HOST."
-          failed=true
-        fi
-      fi
-
-      [ "$failed" = false ]
+      update_compose_stacks_remote "''${selected_compose_stacks[@]}"
     }
 
     check_only=false
@@ -847,21 +716,21 @@ pkgs.writeShellApplication {
     if [ "$docker_only" = true ]; then
       if [ "$check_only" = true ]; then
         if [ "''${#target_hosts[@]}" -gt 0 ]; then
-          check_truenas_stacks "''${target_hosts[@]}"
+          check_compose_stacks "''${target_hosts[@]}"
         else
-          check_truenas_stacks
+          check_compose_stacks
         fi
         exit $?
       fi
 
       if [ "''${#target_hosts[@]}" -gt 0 ]; then
-        update_truenas_stacks "$confirm_each_host" true "''${target_hosts[@]}"
+        update_compose_stacks "$confirm_each_host" true "''${target_hosts[@]}"
       else
-        update_truenas_stacks "$confirm_each_host" true
+        update_compose_stacks "$confirm_each_host" true
       fi
       docker_exit=$?
       if [ "$docker_exit" -eq 0 ]; then
-        log_success "TrueNAS Dockge update complete."
+        log_success "Compose stack update complete."
       fi
       exit "$docker_exit"
     fi
@@ -883,16 +752,9 @@ pkgs.writeShellApplication {
       exit $?
     fi
 
-    include_truenas_stacks=false
+    include_compose_stacks=false
     if [ "$explicit_hosts" = false ] && [ -n "$TRUENAS_HOST" ]; then
-      include_truenas_stacks=true
-    elif [ "$explicit_hosts" = true ]; then
-      for host in "''${target_hosts[@]}"; do
-        if [ "$host" = "truenas" ]; then
-          include_truenas_stacks=true
-          break
-        fi
-      done
+      include_compose_stacks=true
     fi
 
     failed_hosts=()
@@ -962,11 +824,7 @@ pkgs.writeShellApplication {
 
     for host in "''${target_hosts[@]}"; do
       if [ "$host" = "truenas" ]; then
-        if [ "$reboot_only" = true ]; then
-          log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
-        else
-          log_info "truenas: Skipping OS updates (managed via WebUI); handling Dockge & Compose stacks below."
-        fi
+        log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
         continue
       fi
 
@@ -1042,10 +900,10 @@ pkgs.writeShellApplication {
     done
 
     if [ "$check_only" = true ]; then
-      if [ "$include_truenas_stacks" = true ]; then
+      if [ "$include_compose_stacks" = true ]; then
         echo ""
-        if ! check_truenas_stacks; then
-          failed_hosts+=("truenas (stacks)")
+        if ! check_compose_stacks; then
+          failed_hosts+=("compose-stacks")
         fi
       fi
       if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
@@ -1064,10 +922,10 @@ pkgs.writeShellApplication {
       exit 0
     fi
 
-    if [ "$include_truenas_stacks" = true ]; then
+    if [ "$include_compose_stacks" = true ]; then
       echo ""
-      if ! update_truenas_stacks "$confirm_each_host" false; then
-        failed_hosts+=("truenas (stacks)")
+      if ! update_compose_stacks "$confirm_each_host" false; then
+        failed_hosts+=("compose-stacks")
       fi
     fi
 
