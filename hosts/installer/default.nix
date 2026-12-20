@@ -73,7 +73,7 @@ in
       path = [
         pkgs.coreutils
         pkgs.kmod
-        pkgs.util-linux
+        pkgs.util-linuxMinimal
         config.boot.initrd.systemd.package
       ];
       serviceConfig = {
