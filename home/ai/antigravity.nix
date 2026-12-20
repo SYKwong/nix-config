@@ -7,6 +7,7 @@
 
 let
   projectRepos = [
+    "3d/minisforum-ai-x1-pro-1u-tray"
     "dev-notes"
     "flake-templates"
     "homelab-docs"
@@ -249,6 +250,7 @@ let
     "meson"
     "ninja"
     "node"
+    "openscad"
     "pkg-config"
     "run-clang-tidy"
   ];
