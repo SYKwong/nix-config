@@ -11,6 +11,7 @@ let
     "dev-notes"
     "flake-templates"
     "homelab-docs"
+    "homelab-stacks"
     "nix-docs"
     "nixos-hardware"
     "noctalia"

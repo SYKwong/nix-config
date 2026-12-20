@@ -324,6 +324,7 @@ in
           nix-config = "~/nix-config";
           nix-docs = "~/Projects/nix-docs";
           homelab-docs = "~/Projects/homelab-docs";
+          homelab-stacks = "~/Projects/homelab-stacks";
           flake-templates = "~/Projects/flake-templates";
         };
         update_commands = {
