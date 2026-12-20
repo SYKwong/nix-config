@@ -36,7 +36,7 @@ Provision the VM with **UEFI (OVMF)** and Disko-compatible VirtIO-SCSI storage s
 
 | Setting          | Value                                                                     |
 | :--------------- | :------------------------------------------------------------------------ |
-| **VM ID / Name** | `217` / `ssh-jump` (VM ID matches static IPv4 host octet `.217`)          |
+| **VM ID / Name** | `50217` / `ssh-jump` (VM ID encodes VLAN `50` + host octet `.217`)        |
 | **BIOS / EFI**   | `OVMF (UEFI)`, EFI Disk added with **Pre-Enroll Keys** disabled           |
 | **System**       | Machine `q35`, SCSI Controller `VirtIO SCSI single`                       |
 | **Serial Port**  | `serial0: socket` (matches `console=ttyS0,115200n8`)                      |
