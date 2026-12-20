@@ -17,7 +17,8 @@ The baseline installation workflow uses the repository's custom NixOS installer 
 - **Zero-Config mDNS (`installer.local`)**: Automatically advertises on the local network via Avahi. SSH into the target machine immediately without looking up IP addresses or connecting a display.
 - **Pre-baked SSH Public Keys**: Authorizes workstation keys from [`secrets/keys.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/secrets/keys.nix) into `root` and `nixos` accounts for instant passwordless SSH login.
 - **Pre-embedded Repository**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, eliminating manual cloning. _(Note: `hosts/installer/default.nix` sets `origin` to `https://gitlab.com/kylekwong/nix-config.git`, and `install-nixos` runs `git pull` before installing — active internet access is required, and fork adopters building their own ISO should update that remote URL.)_
-- **Bundled Provisioning Tooling**: Pre-installs `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, and cURL (Disko is fetched on demand via `nix run`).
+- **Bundled Provisioning Tooling**: Pre-installs `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, cURL, and disk rescue utilities (`smartmontools`, `nvme-cli`, `lvm2`, `e2fsprogs`; Disko is fetched on demand via `nix run`).
+- **GRUB Loopback Multiboot (`findiso=` + exFAT)**: Stage-1 initrd (`boot.initrd`) bundles `exfat`, `nls_utf8`, `usb_storage`, and a `nixos-findiso` unit so the ISO boots directly from Ventoy or custom exFAT/FAT32 GRUB multiboot USB sticks as well as `dd`-flashed drives.
 
 ### Step 1: Obtain and Flash the ISO
 

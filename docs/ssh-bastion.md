@@ -49,7 +49,7 @@ Provision the VM with **UEFI (OVMF)** and Disko-compatible VirtIO-SCSI storage s
 
 ### Provisioning Steps
 
-1. Reserve a temporary DHCP scratch range on the `server` VLAN (e.g. `.240–.254`) so the installer ISO receives an IPv4 address without conflicting with static server IPs; `hosts/ssh-jump/default.nix` declaratively sets static `192.168.50.217/24` (`custom.proxmoxVm.network`) on the installed system. Point UniFi Local DNS `ssh-jump.home.arpa` at `192.168.50.217`.
+1. Reserve a temporary DHCP scratch range on the `server` VLAN (e.g. `.240–.253`) so the installer ISO receives an IPv4 address without conflicting with static server IPs; `hosts/ssh-jump/default.nix` declaratively sets static `192.168.50.217/24` (`custom.proxmoxVm.network`) on the installed system. Point UniFi Local DNS `ssh-jump.home.arpa` at `192.168.50.217`.
 2. Boot the VM from your custom NixOS `installer` ISO (`just build-iso`), which already pre-authorizes your fleet SSH keys for `root`.
 3. From `mini-pc-k8` (inside `~/nix-config`), run `nixos-anywhere` to partition `/dev/sda` via Disko and install `nixosConfigurations.ssh-jump`:
    ```fish

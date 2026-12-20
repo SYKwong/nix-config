@@ -9,7 +9,8 @@ This directory defines a lightweight, reproducible NixOS installer ISO image pre
 - **mDNS Hostname Resolution**: Advertises itself as `installer.local` via Avahi. No need to scan for IP addresses on your router or type `ip a` on the target machine.
 - **Pre-baked SSH Keys**: Workstation public keys from [`secrets/keys.nix`](../../secrets/keys.nix) are embedded directly into `root` and `nixos` user accounts, enabling instant passwordless SSH.
 - **Pre-embedded Repository & Installer**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, and `install-nixos` is pre-baked into `$PATH`. _(Active internet access is required for `install-nixos`'s `git pull`; fork adopters should update `origin` in `default.nix` or `~/nix-config`.)_
-- **Embedded Tooling**: Pre-bundles `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, and cURL (Disko is fetched on demand via `nix run`).
+- **Embedded Tooling**: Pre-bundles `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, cURL, and disk rescue utilities (`smartmontools`, `nvme-cli`, `lvm2`, `e2fsprogs`; Disko is fetched on demand via `nix run`).
+- **GRUB Loopback Multiboot (`findiso=` + exFAT)**: Stage-1 initrd (`boot.initrd`) bundles `exfat`, `nls_utf8`, `usb_storage`, and a `nixos-findiso` unit so the ISO can boot directly from Ventoy or custom exFAT/FAT32 GRUB multiboot USB sticks as well as `dd`-flashed drives.
 - **Generic & Hardware-Agnostic**: Minimal CLI environment without desktop overhead or hardware-specific display quirks.
 
 ---
