@@ -132,7 +132,7 @@ To avoid host toolchain pollution and ensure reproducible native builds, C/C++/M
 
 Per-project and playground flake environments load automatically on `cd` via `home/cli/direnv.nix`:
 
-- **Fish Integration**: `programs.direnv.enableFishIntegration = true` hooks directory changes in Fish, loading `.envrc` environments into the active shell and unloading them when leaving the directory.
+- **Fish Integration**: `programs.direnv.enableFishIntegration = true` hooks directory changes in Fish, loading `.envrc` environments into the active shell and unloading them when leaving the directory. A `lib.mkOrder 2000` override in `programs.fish.interactiveShellInit` stubs out `__direnv_update_fish_complete_path` as a no-op after `direnv hook fish | source` so `direnv >= 2.38.1` does not mutate `$fish_complete_path` on devShell entry/exit and invalidate Fish's autoloaded tab completions.
 - **Persistent Caching (`nix-direnv`)**: `programs.direnv.nix-direnv.enable = true` caches evaluated flake environments under `.direnv/` for instant subsequent loads and registers GC roots so `nix-collect-garbage` preserves project toolchains.
 - **Trusted Prefixes**: `config.whitelist.prefix` auto-trusts `.envrc` files under `~/Projects/3d`, `~/Projects/flake-templates`, `~/Projects/homelab-docs`, `~/Projects/homelab-stacks`, `~/Projects/nix-docs`, and `~/Projects/playground` without requiring `direnv allow`, while untrusted directories elsewhere still prompt for approval.
 - **Relaxed Slow-Load Warning**: `config.global.warn_timeout = "30s"` raises direnv's default 5-second `"is taking a while to execute"` warning threshold to accommodate cold flake devShell fetches/evaluations while still alerting on genuinely stuck hooks.
