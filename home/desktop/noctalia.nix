@@ -151,6 +151,7 @@ in
               id = "utilities";
               members = [
                 "tray"
+                "keyboard_layout"
                 "clipboard"
                 "git_sync"
                 "notifications"
@@ -290,7 +291,6 @@ in
 
       notification = {
         history_retention_hours = 24;
-        layer = "overlay";
         filter = {
           kitty = {
             match = "kitty";
@@ -344,6 +344,13 @@ in
         popup_shadows = false;
         show_close_buttons = false;
         show_location = false;
+
+        keyboard_layout.custom_labels = {
+          "English (US)" = "EN";
+          "Keyboard - English (US)" = "EN";
+          "Quick Classic" = "速";
+          "Mozc" = "あ";
+        };
 
         mpris.blacklist = [
           "firefox"
@@ -418,9 +425,14 @@ in
           format = "{:%b %d %-I:%M%p}";
           anchor = true;
         };
+        keyboard_layout = {
+          display = "short";
+          show_glyph = false;
+          show_label = true;
+        };
         media = {
           hide_album_art = true;
-          title_scroll = "always";
+          title_scroll = "while_playing";
           hide_when_no_media = true;
           hide_when_idle = true;
         };
@@ -433,11 +445,9 @@ in
         };
         notifications.hide_when_no_unread = true;
         tray = {
-          drawer = true;
-          detached_panel = true;
-          drawer_background_opacity = 1.0;
-          glyph_position = "before";
-          pinned = [
+          peek = true;
+          glyph_position = "after";
+          hidden = [
             "Fcitx"
             "org.fcitx.Fcitx5"
           ];
