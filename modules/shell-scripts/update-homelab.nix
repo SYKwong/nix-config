@@ -72,7 +72,7 @@ pkgs.writeShellApplication {
       -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
       -i,  --interactive  Prompt [y/N] before applying updates to each host
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
-      -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (standalone flag only)
+      -ra, --reboot-all   Reboot-only mode: reboot all default guest hosts with a pending reboot; skips proxmox (run '-r proxmox' manually)
       -h,  --help         Show this help message
 
     Examples:
@@ -80,7 +80,7 @@ pkgs.writeShellApplication {
       update-homelab                          # Update default hosts (apt + NixOS)
       update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
       update-homelab -r proxmox               # Reboot proxmox only
-      update-homelab -ra                      # Reboot only hosts with a pending boot/system reboot
+      update-homelab -ra                      # Reboot pending guest VMs in parallel (skips proxmox)
     EOF
     }
 
@@ -455,7 +455,8 @@ pkgs.writeShellApplication {
       local rc
       local pids=()
       local probe_hosts=()
-      local pending_reboot_hosts=()
+      local pending_guest_reboot_hosts=()
+      local pending_hypervisor_reboot_hosts=()
       local probe_failed_hosts=()
       local reboot_failed_hosts=()
       local reboot_status
@@ -499,11 +500,14 @@ pkgs.writeShellApplication {
         IFS=$'\t' read -r reboot_status reboot_reasons <"$work_dir/reboot_probe.$idx.out"
         if [ "$reboot_status" = "yes" ]; then
           log_info "$host: Reboot pending ($reboot_reasons)."
-          pending_reboot_hosts+=("$host")
+          case "$host" in
+            proxmox|pve) pending_hypervisor_reboot_hosts+=("$host") ;;
+            *) pending_guest_reboot_hosts+=("$host") ;;
+          esac
         fi
       done
 
-      if [ "''${#pending_reboot_hosts[@]}" -eq 0 ]; then
+      if [ "''${#pending_guest_reboot_hosts[@]}" -eq 0 ] && [ "''${#pending_hypervisor_reboot_hosts[@]}" -eq 0 ]; then
         if [ "''${#probe_failed_hosts[@]}" -gt 0 ]; then
           log_error "Failed hosts: ''${probe_failed_hosts[*]}"
           return 1
@@ -512,8 +516,14 @@ pkgs.writeShellApplication {
         return 0
       fi
 
-      log_info "Hosts requiring reboot: ''${pending_reboot_hosts[*]}"
-      reboot_hosts_ordered "''${pending_reboot_hosts[@]}"
+      if [ "''${#pending_guest_reboot_hosts[@]}" -gt 0 ]; then
+        log_info "Hosts requiring reboot: ''${pending_guest_reboot_hosts[*]}"
+        reboot_host_group "''${pending_guest_reboot_hosts[@]}"
+      fi
+
+      if [ "''${#pending_hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+        log_warn "Skipping hypervisor reboot on: ''${pending_hypervisor_reboot_hosts[*]} (run 'update-homelab -r proxmox' manually when ready)."
+      fi
 
       if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
         log_error "Failed hosts: ''${probe_failed_hosts[*]} ''${reboot_failed_hosts[*]}"
