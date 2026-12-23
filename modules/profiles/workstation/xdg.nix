@@ -15,6 +15,14 @@
         "application/zip" = "org.kde.ark.desktop";
         "application/x-7z-compressed" = "org.kde.ark.desktop";
         "application/x-rar" = "org.kde.ark.desktop";
+        "model/stl" = "com.orcaslicer.OrcaSlicer.desktop";
+        "model/3mf" = "com.orcaslicer.OrcaSlicer.desktop";
+        "application/vnd.ms-3mfdocument" = "com.orcaslicer.OrcaSlicer.desktop";
+        "model/step" = "com.orcaslicer.OrcaSlicer.desktop";
+        "model/obj" = "com.orcaslicer.OrcaSlicer.desktop";
+        "application/prs.wavefront-obj" = "com.orcaslicer.OrcaSlicer.desktop";
+        "application/x-amf" = "com.orcaslicer.OrcaSlicer.desktop";
+        "x-scheme-handler/orcaslicer" = "com.orcaslicer.OrcaSlicer.desktop";
       };
     };
     portal = {

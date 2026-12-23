@@ -13,6 +13,7 @@
       libnotify
       luciole
       nodejs
+      orca-slicer
       p7zip
       python3
       qimgv
