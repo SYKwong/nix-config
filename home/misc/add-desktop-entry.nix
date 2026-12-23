@@ -17,5 +17,34 @@
       exec = "env GDK_BACKEND=x11 nordvpn-gui";
       categories = [ "Network" ];
     };
+
+    # Upstream uses %U, which passes raw file:// URIs from Kitty/eza hyperlinks and file managers;
+    # orca-slicer does not strip file:// URIs and fails with "does not contain any geometry data".
+    "com.orcaslicer.OrcaSlicer" = {
+      name = "OrcaSlicer";
+      genericName = "3D Printing Software";
+      icon = "OrcaSlicer";
+      exec = "orca-slicer %F";
+      terminal = false;
+      categories = [
+        "Graphics"
+        "3DGraphics"
+        "Engineering"
+      ];
+      mimeType = [
+        "model/stl"
+        "model/3mf"
+        "application/vnd.ms-3mfdocument"
+        "application/prs.wavefront-obj"
+        "model/obj"
+        "application/x-amf"
+        "x-scheme-handler/orcaslicer"
+        "model/step"
+      ];
+      settings = {
+        StartupNotify = "false";
+        StartupWMClass = "orca-slicer";
+      };
+    };
   };
 }

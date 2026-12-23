@@ -9,7 +9,7 @@ This guide explains how to manage custom desktop application launchers and how t
 
 ## Architecture & Configuration Files
 
-- **`add-desktop-entry.nix`**: Declares custom `.desktop` entries (such as the LINE web application wrapper and the `nordvpn-gui` XWayland override).
+- **`add-desktop-entry.nix`**: Declares custom `.desktop` entries (such as the LINE web application wrapper, the `nordvpn-gui` XWayland override, and the `com.orcaslicer.OrcaSlicer` `%F` override so `file://` hyperlinks from Kitty/eza resolve to local paths).
 - **`hide-desktop-entry.nix`**: Provides a two-tier mechanism to suppress unwanted application icons.
 - **`desktop-cache.nix`**: Purges stale KDE Sycoca binary caches (`~/.cache/ksycoca6*`) and reloads the Dolphin background daemon on Home Manager activation.
 

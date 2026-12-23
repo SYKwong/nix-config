@@ -6,13 +6,13 @@ Quick reference for declaring custom `.desktop` launchers, hiding unwanted appli
 
 ## Directory Taxonomy
 
-| File                                                 | Description                                                                                                               |
-| :--------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| [`default.nix`](./default.nix)                       | Imports all `home/misc/` submodules.                                                                                      |
-| [`add-desktop-entry.nix`](./add-desktop-entry.nix)   | Declares custom `.desktop` entries (LINE Helium web app shortcut, NordVPN XWayland override).                             |
-| [`hide-desktop-entry.nix`](./hide-desktop-entry.nix) | Hides unwanted desktop entries via standard shadowing (`appsToHide`) or forced local overrides (`annoyingApps`).          |
-| [`desktop-cache.nix`](./desktop-cache.nix)           | Activation hook (`pruneKsycoca`) that purges `~/.cache/ksycoca6*` and runs `try-restart` on `plasma-dolphin.service`.     |
-| [`dotfile.nix`](./dotfile.nix)                       | Out-of-store `~/.config/` symlink declarations (`mkOutOfStoreSymlink`; see [`config/README.md`](../../config/README.md)). |
+| File                                                 | Description                                                                                                                       |
+| :--------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| [`default.nix`](./default.nix)                       | Imports all `home/misc/` submodules.                                                                                              |
+| [`add-desktop-entry.nix`](./add-desktop-entry.nix)   | Declares custom `.desktop` entries (LINE Helium web app shortcut, NordVPN XWayland override, OrcaSlicer `%F` file-path override). |
+| [`hide-desktop-entry.nix`](./hide-desktop-entry.nix) | Hides unwanted desktop entries via standard shadowing (`appsToHide`) or forced local overrides (`annoyingApps`).                  |
+| [`desktop-cache.nix`](./desktop-cache.nix)           | Activation hook (`pruneKsycoca`) that purges `~/.cache/ksycoca6*` and runs `try-restart` on `plasma-dolphin.service`.             |
+| [`dotfile.nix`](./dotfile.nix)                       | Out-of-store `~/.config/` symlink declarations (`mkOutOfStoreSymlink`; see [`config/README.md`](../../config/README.md)).         |
 
 ---
 
