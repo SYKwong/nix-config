@@ -820,6 +820,7 @@ in
 
       ## 3D CAD & Printing (.stl / .scad)
       - Print Settings Check: Whenever working on `.stl` or `.scad` projects, proactively check for a project-level `print-profile.json` (or slicer settings in `justfile` / `.3mf`) and verify that material (`Generic PETG`/ABS/ASA for functional, load-bearing, or heat-exposed parts; `PLA` for non-functional parts or fit-test prints), wall loops, infill, wall generator, supports, brim/skirt, and bed-size clearance match the part's structural load and printer envelope (e.g., Bambu P2S `256 × 256 mm` bed). If a project lacks `print-profile.json`, propose adding the baseline from `flake-templates#openscad` (and run `just estimate` when available to report exact G-code print time and filament usage).
+      - Export Format Preference: When exporting print-ready files for handoff, prefer pre-configured `.3mf` projects (e.g., via `just export-3mf` with machine, plate, filament, and `print-profile.json` baked in) over raw `.gcode` so the person printing can make last-minute slicer edits in Bambu Studio / OrcaSlicer. Only export raw `.gcode` when explicitly requested.
 
       ## Persisting Useful Workflow Improvements
       - Autonomous Edits Prohibited: If discovering a command, permission, workflow, or instruction during a task that would likely benefit future tasks, do not modify `antigravity.nix`, `AGENTS.md`, or workflow guidelines automatically.
