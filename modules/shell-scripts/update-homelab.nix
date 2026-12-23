@@ -39,6 +39,9 @@ pkgs.writeShellApplication {
     NIXOS_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg nixServerHosts})
     DEFAULT_HOSTS=(${pkgs.lib.concatMapStringsSep " " pkgs.lib.escapeShellArg defaultHosts})
 
+    work_dir=$(mktemp -d)
+    trap 'rm -rf "$work_dir"' EXIT
+
     print_usage() {
       cat <<EOF
     Usage: update-homelab [OPTIONS] [HOST...]
@@ -47,14 +50,17 @@ pkgs.writeShellApplication {
     (nixos-rebuild --target-host) over SSH.
 
     Default behavior (no arguments):
-      1. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
+      1. Host probes run in parallel over SSH (and NixOS flake eval runs concurrently).
+      2. Debian/Ubuntu hosts: pre-checks passwordlessly via 'apt-get -s upgrade'
          (using the host's apt-daily cache), skips hosts with 0 actionable
-         upgrades (including phased/held-back packages), and only prompts for
-         sudo to run apt-get update, upgrade -y, and autoremove -y when packages
-         are ready to install.
-      2. NixOS server VMs: compares /run/current-system against the local flake
-         evaluation ($REPO) and deploys with 'nixos-rebuild switch --target-host --sudo'
-         when outdated.
+         upgrades (including phased/held-back packages), and runs apt-get update,
+         upgrade -y, and autoremove -y only when packages are ready to install.
+      3. NixOS server VMs: compares /run/current-system against the local flake
+         evaluation ($REPO), batches outdated builds in a single 'nix build',
+         and deploys with 'nixos-rebuild switch --store-path --target-host --sudo'.
+      4. Non-interactive updates (root or passwordless sudo) run in parallel with
+         buffered per-host logs; hosts requiring an interactive sudo password run
+         sequentially in the foreground.
       - Never runs dist-upgrade/full-upgrade (major apt upgrades remain manual)
       - Never reboots hosts automatically (reminds you which hosts have a pending reboot)
       - Never updates or reboots TrueNAS (managed via WebUI and doco-cd + Renovate)
@@ -98,36 +104,54 @@ pkgs.writeShellApplication {
 
     probe_nixos_host_status() {
       local host="$1"
-      local remote_probe
+      local probe_tmp
+      local ssh_pid
+      local eval_pid
+      local ssh_rc=0
+      local eval_rc=0
       local reboot_needed
       local reboot_reasons
       local remote_system
+      local noninteractive_root
       local local_system
       local short_remote
       local short_local
       local reboot_suffix=""
 
-      if ! remote_probe=$(
-        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
-          [ -e /etc/NIXOS ] || exit 1
-          current_system=$(readlink -f /run/current-system)
-          ${nixosRebootReasonsSnippet}
-          if [ -n "$reboot_reasons" ]; then
-            printf "yes\t%s\t%s\n" "$reboot_reasons" "$current_system"
-          else
-            printf "no\t-\t%s\n" "$current_system"
-          fi
-        ' 2>/dev/null
-      ); then
+      probe_tmp=$(mktemp -d "$work_dir/nixos_probe.XXXXXX")
+
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" '
+        [ -e /etc/NIXOS ] || exit 1
+        current_system=$(readlink -f /run/current-system)
+        ${nixosRebootReasonsSnippet}
+        noninteractive_root="no"
+        if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
+          noninteractive_root="yes"
+        fi
+        if [ -n "$reboot_reasons" ]; then
+          printf "yes\t%s\t%s\t%s\n" "$reboot_reasons" "$current_system" "$noninteractive_root"
+        else
+          printf "no\t-\t%s\t%s\n" "$current_system" "$noninteractive_root"
+        fi
+      ' >"$probe_tmp/ssh.out" 2>/dev/null &
+      ssh_pid=$!
+
+      nix eval --no-write-lock-file --raw \
+        "$REPO#nixosConfigurations.$host.config.system.build.toplevel.outPath" \
+        >"$probe_tmp/eval.out" 2>/dev/null &
+      eval_pid=$!
+
+      wait "$ssh_pid" || ssh_rc=$?
+      wait "$eval_pid" || eval_rc=$?
+
+      if [ "$ssh_rc" -ne 0 ] || [ "$eval_rc" -ne 0 ]; then
         return 1
       fi
 
-      IFS=$'\t' read -r reboot_needed reboot_reasons remote_system <<<"$remote_probe"
+      IFS=$'\t' read -r reboot_needed reboot_reasons remote_system noninteractive_root <"$probe_tmp/ssh.out"
+      local_system=$(cat "$probe_tmp/eval.out")
 
-      if ! local_system=$(
-        nix eval --no-write-lock-file --raw \
-          "$REPO#nixosConfigurations.$host.config.system.build.toplevel.outPath" 2>/dev/null
-      ); then
+      if [ -z "$remote_system" ] || [ -z "$local_system" ]; then
         return 1
       fi
 
@@ -137,45 +161,11 @@ pkgs.writeShellApplication {
 
       short_remote=$(short_store_hash "$remote_system")
       if [ "$remote_system" = "$local_system" ]; then
-        printf "up-to-date\t%s\t%s%s\n" "$reboot_needed" "$short_remote" "$reboot_suffix"
+        printf "up-to-date\t%s\t%s%s\t%s\t%s\n" "$reboot_needed" "$short_remote" "$reboot_suffix" "$local_system" "$noninteractive_root"
       else
         short_local=$(short_store_hash "$local_system")
-        printf "outdated\t%s\t%s -> %s%s\n" "$reboot_needed" "$short_remote" "$short_local" "$reboot_suffix"
+        printf "outdated\t%s\t%s -> %s%s\t%s\t%s\n" "$reboot_needed" "$short_remote" "$short_local" "$reboot_suffix" "$local_system" "$noninteractive_root"
       fi
-    }
-
-    check_nixos_host_status() {
-      local host="$1"
-      local check_output
-      local status_state
-      local reboot_needed
-      local details
-
-      if ! check_output=$(probe_nixos_host_status "$host"); then
-        printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "-" "UNREACHABLE"
-        return 1
-      fi
-
-      IFS=$'\t' read -r status_state reboot_needed details <<<"$check_output"
-      if [ "$reboot_needed" = "yes" ]; then
-        reboot_hosts+=("$host")
-      fi
-
-      case "$status_state" in
-        up-to-date)
-          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "0" "-" "$reboot_needed" "nixos ($details)"
-          ;;
-        outdated)
-          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "1" "-" "$reboot_needed" "nixos ($details)"
-          ;;
-      esac
-    }
-
-    update_single_nixos_host() {
-      local host="$1"
-
-      log_info "Deploying NixOS configuration to $host..."
-      nixos-rebuild switch --flake "$REPO#$host" --target-host "$host" --sudo
     }
 
     probe_host_status() {
@@ -187,7 +177,11 @@ pkgs.writeShellApplication {
     set -o pipefail
     reboot_needed="no"
     [ -f /var/run/reboot-required ] && reboot_needed="yes"
-    LC_ALL=C apt-get -s upgrade 2>/dev/null | awk -v reboot_needed="$reboot_needed" '
+    noninteractive_root="no"
+    if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
+      noninteractive_root="yes"
+    fi
+    LC_ALL=C apt-get -s upgrade 2>/dev/null | awk -v reboot_needed="$reboot_needed" -v noninteractive_root="$noninteractive_root" '
       /^Inst / {
         count++
         list = (list == "" ? $2 : list ", " $2)
@@ -200,7 +194,7 @@ pkgs.writeShellApplication {
         }
       }
       END {
-        printf "%d\t%d\t%s\t%s\n", count + 0, held + 0, reboot_needed, (list == "" ? "-" : list)
+        printf "%d\t%d\t%s\t%s\t%s\n", count + 0, held + 0, reboot_needed, (list == "" ? "-" : list), noninteractive_root
       }
     '
     EOF
@@ -210,34 +204,82 @@ pkgs.writeShellApplication {
         "bash -c \"\$(printf '%s' '$encoded_probe_script' | base64 -d)\"" 2>/dev/null
     }
 
-    check_host_status() {
-      local host="$1"
-      local check_output
-      local upgradable_count
-      local held_count
-      local reboot_needed
-      local package_list
+    run_parallel_probes() {
+      local idx
+      local host
+      local pid
+      local pids=()
 
-      if ! check_output=$(probe_host_status "$host"); then
-        printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "-" "UNREACHABLE"
-        return 1
-      fi
+      for idx in "''${!active_hosts[@]}"; do
+        host="''${active_hosts[$idx]}"
+        (
+          rc=0
+          if is_nixos_host "$host"; then
+            probe_nixos_host_status "$host" || rc=$?
+          else
+            probe_host_status "$host" || rc=$?
+          fi
+          printf '%s\n' "$rc" >"$work_dir/probe.$idx.rc"
+          exit "$rc"
+        ) >"$work_dir/probe.$idx.out" 2>/dev/null &
+        pids+=("$!")
+      done
 
-      IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list <<<"$check_output"
-
-      if [ "$reboot_needed" = "yes" ]; then
-        reboot_hosts+=("$host")
-      fi
-
-      printf "%-12s %-12s %-8s %-10s %s\n" "$host" "$upgradable_count" "$held_count" "$reboot_needed" "$package_list"
+      for pid in "''${pids[@]}"; do
+        wait "$pid" || true
+      done
     }
 
-    update_single_host() {
+    update_single_nixos_host_store_path() {
       local host="$1"
+      local store_path="$2"
+      local batch_mode="$3"
+
+      if [ "$batch_mode" = "true" ]; then
+        NIX_SSHOPTS="''${NIX_SSHOPTS:+$NIX_SSHOPTS }-o BatchMode=yes -o ConnectTimeout=5" \
+          nixos-rebuild switch --store-path "$store_path" --target-host "$host" --sudo --no-reexec </dev/null
+      else
+        log_info "Deploying NixOS configuration to $host..."
+        nixos-rebuild switch --store-path "$store_path" --target-host "$host" --sudo --no-reexec
+      fi
+    }
+
+    update_single_apt_host() {
+      local host="$1"
+      local batch_mode="$2"
       local remote_update_script
       local encoded_update_script
 
-      IFS= read -r -d "" remote_update_script <<'EOF' || true
+      if [ "$batch_mode" = "true" ]; then
+        IFS= read -r -d "" remote_update_script <<'EOF' || true
+    set -euo pipefail
+
+    if [ "$(id -u)" -eq 0 ]; then
+      run_root() { "$@"; }
+    else
+      sudo -n true
+      run_root() { sudo -n "$@"; }
+    fi
+
+    run_root apt-get -o DPkg::Lock::Timeout=60 update
+
+    if ! LC_ALL=C apt-get -s upgrade 2>/dev/null | grep -q '^Inst '; then
+      echo "Already up to date."
+      exit 0
+    fi
+
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get \
+      -o DPkg::Lock::Timeout=60 \
+      -o Dpkg::Options::=--force-confdef \
+      -o Dpkg::Options::=--force-confold \
+      upgrade -y
+
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get \
+      -o DPkg::Lock::Timeout=60 \
+      autoremove -y
+    EOF
+      else
+        IFS= read -r -d "" remote_update_script <<'EOF' || true
     set -euo pipefail
 
     if [ "$(id -u)" -eq 0 ]; then
@@ -264,13 +306,16 @@ pkgs.writeShellApplication {
       -o DPkg::Lock::Timeout=60 \
       autoremove -y
     EOF
+      fi
       encoded_update_script=$(printf '%s' "$remote_update_script" | base64 -w 0)
 
-      log_info "Updating $host..."
-      if ! ssh -t -o ConnectTimeout=5 "$host" \
-        "bash -c \"\$(printf '%s' '$encoded_update_script' | base64 -d)\""
-      then
-        return 1
+      if [ "$batch_mode" = "true" ]; then
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+          "bash -c \"\$(printf '%s' '$encoded_update_script' | base64 -d)\""
+      else
+        log_info "Updating $host..."
+        ssh -t -o ConnectTimeout=5 "$host" \
+          "bash -c \"\$(printf '%s' '$encoded_update_script' | base64 -d)\""
       fi
     }
 
@@ -285,6 +330,104 @@ pkgs.writeShellApplication {
       fi
 
       log_success "Reboot scheduled on $host."
+    }
+
+    reboot_single_host_batch() {
+      local host="$1"
+
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
+        'if [ "$(id -u)" -eq 0 ]; then systemd-run --quiet --on-active=1s systemctl reboot; elif sudo -n true 2>/dev/null; then sudo -n systemd-run --quiet --on-active=1s systemctl reboot; else exit 42; fi'
+    }
+
+    reboot_host_group() {
+      local group_hosts=("$@")
+      local idx
+      local host
+      local pid
+      local rc
+      local pids=()
+      local interactive_hosts=()
+
+      if [ "''${#group_hosts[@]}" -eq 0 ]; then
+        return 0
+      fi
+
+      if [ "''${#group_hosts[@]}" -eq 1 ]; then
+        host="''${group_hosts[0]}"
+        if ! reboot_single_host "$host"; then
+          log_error "Failed to reboot $host."
+          reboot_failed_hosts+=("$host")
+        fi
+        return 0
+      fi
+
+      log_info "Rebooting ''${#group_hosts[@]} hosts in parallel: ''${group_hosts[*]}"
+      for idx in "''${!group_hosts[@]}"; do
+        host="''${group_hosts[$idx]}"
+        (
+          rc=0
+          reboot_single_host_batch "$host" || rc=$?
+          printf '%s\n' "$rc" >"$work_dir/reboot.$host.$idx.rc"
+          exit "$rc"
+        ) >"$work_dir/reboot.$host.$idx.log" 2>&1 &
+        pids+=("$!")
+      done
+
+      for pid in "''${pids[@]}"; do
+        wait "$pid" || true
+      done
+
+      for idx in "''${!group_hosts[@]}"; do
+        host="''${group_hosts[$idx]}"
+        rc=1
+        if [ -f "$work_dir/reboot.$host.$idx.rc" ]; then
+          rc=$(cat "$work_dir/reboot.$host.$idx.rc")
+        fi
+        case "$rc" in
+          0)
+            log_success "Reboot scheduled on $host."
+            ;;
+          42)
+            interactive_hosts+=("$host")
+            ;;
+          *)
+            log_error "Failed to reboot $host."
+            if [ -s "$work_dir/reboot.$host.$idx.log" ]; then
+              printf '%s\n' "--- $host output ---"
+              cat "$work_dir/reboot.$host.$idx.log"
+            fi
+            reboot_failed_hosts+=("$host")
+            ;;
+        esac
+      done
+
+      for host in "''${interactive_hosts[@]}"; do
+        if ! reboot_single_host "$host"; then
+          log_error "Failed to reboot $host."
+          reboot_failed_hosts+=("$host")
+        fi
+      done
+    }
+
+    reboot_hosts_ordered() {
+      local host
+      local guest_reboot_hosts=()
+      local hypervisor_reboot_hosts=()
+
+      for host in "$@"; do
+        case "$host" in
+          proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
+          *) guest_reboot_hosts+=("$host") ;;
+        esac
+      done
+
+      if [ "''${#guest_reboot_hosts[@]}" -gt 0 ]; then
+        reboot_host_group "''${guest_reboot_hosts[@]}"
+      fi
+
+      if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+        reboot_host_group "''${hypervisor_reboot_hosts[@]}"
+      fi
     }
 
     probe_reboot_required() {
@@ -307,45 +450,60 @@ pkgs.writeShellApplication {
 
     reboot_pending_hosts() {
       local host
-      local probe_output
-      local reboot_status
-      local reboot_reasons
-      local guest_reboot_hosts=()
-      local hypervisor_reboot_hosts=()
-      local ordered_reboot_hosts=()
+      local idx
+      local pid
+      local rc
+      local pids=()
+      local probe_hosts=()
+      local pending_reboot_hosts=()
       local probe_failed_hosts=()
       local reboot_failed_hosts=()
+      local reboot_status
+      local reboot_reasons
 
       for host in "$@"; do
         if [ "$host" = "truenas" ]; then
           log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
           continue
         fi
+        probe_hosts+=("$host")
+      done
 
-        if ! probe_output=$(probe_reboot_required "$host"); then
+      for idx in "''${!probe_hosts[@]}"; do
+        host="''${probe_hosts[$idx]}"
+        (
+          rc=0
+          probe_reboot_required "$host" || rc=$?
+          printf '%s\n' "$rc" >"$work_dir/reboot_probe.$idx.rc"
+          exit "$rc"
+        ) >"$work_dir/reboot_probe.$idx.out" 2>/dev/null &
+        pids+=("$!")
+      done
+
+      for pid in "''${pids[@]}"; do
+        wait "$pid" || true
+      done
+
+      for idx in "''${!probe_hosts[@]}"; do
+        host="''${probe_hosts[$idx]}"
+        rc=1
+        if [ -f "$work_dir/reboot_probe.$idx.rc" ]; then
+          rc=$(cat "$work_dir/reboot_probe.$idx.rc")
+        fi
+        if [ "$rc" -ne 0 ]; then
           log_error "Failed to check reboot status on $host."
           probe_failed_hosts+=("$host")
           continue
         fi
 
-        IFS=$'\t' read -r reboot_status reboot_reasons <<<"$probe_output"
+        IFS=$'\t' read -r reboot_status reboot_reasons <"$work_dir/reboot_probe.$idx.out"
         if [ "$reboot_status" = "yes" ]; then
           log_info "$host: Reboot pending ($reboot_reasons)."
-          case "$host" in
-            proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
-            *) guest_reboot_hosts+=("$host") ;;
-          esac
+          pending_reboot_hosts+=("$host")
         fi
       done
 
-      if [ "''${#guest_reboot_hosts[@]}" -gt 0 ]; then
-        ordered_reboot_hosts+=("''${guest_reboot_hosts[@]}")
-      fi
-      if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
-        ordered_reboot_hosts+=("''${hypervisor_reboot_hosts[@]}")
-      fi
-
-      if [ "''${#ordered_reboot_hosts[@]}" -eq 0 ]; then
+      if [ "''${#pending_reboot_hosts[@]}" -eq 0 ]; then
         if [ "''${#probe_failed_hosts[@]}" -gt 0 ]; then
           log_error "Failed hosts: ''${probe_failed_hosts[*]}"
           return 1
@@ -354,13 +512,8 @@ pkgs.writeShellApplication {
         return 0
       fi
 
-      log_info "Hosts requiring reboot: ''${ordered_reboot_hosts[*]}"
-      for host in "''${ordered_reboot_hosts[@]}"; do
-        if ! reboot_single_host "$host"; then
-          log_error "Failed to reboot $host."
-          reboot_failed_hosts+=("$host")
-        fi
-      done
+      log_info "Hosts requiring reboot: ''${pending_reboot_hosts[*]}"
+      reboot_hosts_ordered "''${pending_reboot_hosts[@]}"
 
       if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
         log_error "Failed hosts: ''${probe_failed_hosts[*]} ''${reboot_failed_hosts[*]}"
@@ -441,149 +594,66 @@ pkgs.writeShellApplication {
       exit $?
     fi
 
-    failed_hosts=()
-    reboot_hosts=()
-
-    if [ "$check_only" = true ]; then
-      printf "%b%-12s %-12s %-8s %-10s %s%b\n" "$BOLD" "HOST" "UPGRADABLE" "HELD" "REBOOT" "DETAILS" "$RESET"
-    fi
-
-    process_nixos_host_update() {
-      local host="$1"
-      local probe_output
-      local status_state
-      local reboot_needed
-      local details
-      local reply
-      local post_reboot_status
-      local post_reboot_reasons
-
-      if ! probe_output=$(probe_nixos_host_status "$host"); then
-        log_error "Failed to inspect $host."
-        failed_hosts+=("$host")
-        return 0
-      fi
-
-      IFS=$'\t' read -r status_state reboot_needed details <<<"$probe_output"
-      case "$status_state" in
-        up-to-date)
-          log_info "$host: NixOS configuration already up to date ($details)."
-          if [ "$reboot_needed" = "yes" ]; then
-            reboot_hosts+=("$host")
-          fi
-          return 0
-          ;;
-        outdated)
-          log_info "$host: NixOS update available ($details)"
-          ;;
-      esac
-
-      if [ "$confirm_each_host" = true ]; then
-        printf "Deploy NixOS configuration to %s? [y/N] " "$host"
-        IFS= read -r reply || reply=""
-        case "$reply" in
-          y|Y|yes|YES) ;;
-          *)
-            log_info "Skipped $host."
-            if [ "$reboot_needed" = "yes" ]; then
-              reboot_hosts+=("$host")
-            fi
-            return 0
-            ;;
-        esac
-      fi
-
-      if ! update_single_nixos_host "$host"; then
-        log_error "Failed to deploy NixOS configuration to $host."
-        failed_hosts+=("$host")
-        return 0
-      fi
-
-      IFS=$'\t' read -r post_reboot_status post_reboot_reasons <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
-      if [ "$post_reboot_status" = "yes" ]; then
-        log_warn "$host: Reboot required to apply: $post_reboot_reasons"
-        reboot_hosts+=("$host")
-      fi
-    }
-
+    active_hosts=()
     for host in "''${target_hosts[@]}"; do
       if [ "$host" = "truenas" ]; then
         log_warn "Skipping 'truenas': TrueNAS is an appliance managed via WebUI."
         continue
       fi
-
-      if [ "$check_only" = true ]; then
-        if is_nixos_host "$host"; then
-          if ! check_nixos_host_status "$host"; then
-            failed_hosts+=("$host")
-          fi
-        elif ! check_host_status "$host"; then
-          failed_hosts+=("$host")
-        fi
-        continue
-      fi
-
-      if [ "$reboot_only" = true ]; then
-        if ! reboot_single_host "$host"; then
-          log_error "Failed to reboot $host."
-          failed_hosts+=("$host")
-        fi
-        continue
-      fi
-
-      if is_nixos_host "$host"; then
-        process_nixos_host_update "$host"
-        continue
-      fi
-
-      if ! probe_output=$(probe_host_status "$host"); then
-        log_error "Failed to inspect $host."
-        failed_hosts+=("$host")
-        continue
-      fi
-
-      IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list <<<"$probe_output"
-      if [ "$upgradable_count" -eq 0 ]; then
-        if [ "$held_count" -gt 0 ]; then
-          log_info "$host: Already up to date ($held_count phased/held back)."
-        else
-          log_info "$host: Already up to date."
-        fi
-        if [ "$reboot_needed" = "yes" ]; then
-          reboot_hosts+=("$host")
-        fi
-        continue
-      fi
-
-      log_info "$host: $upgradable_count package(s) to upgrade: $package_list"
-      if [ "$confirm_each_host" = true ]; then
-        printf "Run apt-get upgrade on %s? [y/N] " "$host"
-        IFS= read -r reply || reply=""
-        case "$reply" in
-          y|Y|yes|YES) ;;
-          *)
-            log_info "Skipped $host."
-            if [ "$reboot_needed" = "yes" ]; then
-              reboot_hosts+=("$host")
-            fi
-            continue
-            ;;
-        esac
-      fi
-
-      if ! update_single_host "$host"; then
-        log_error "Failed to update $host."
-        failed_hosts+=("$host")
-        continue
-      fi
-
-      IFS=$'\t' read -r post_reboot_status _ <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
-      if [ "$post_reboot_status" = "yes" ]; then
-        reboot_hosts+=("$host")
-      fi
+      active_hosts+=("$host")
     done
 
+    if [ "$reboot_only" = true ]; then
+      reboot_failed_hosts=()
+      reboot_hosts_ordered "''${active_hosts[@]}"
+      if [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
+        log_error "Failed to reboot: ''${reboot_failed_hosts[*]}"
+        exit 1
+      fi
+      exit 0
+    fi
+
+    failed_hosts=()
+    reboot_hosts=()
+
+    run_parallel_probes
+
     if [ "$check_only" = true ]; then
+      printf "%b%-12s %-12s %-8s %-10s %s%b\n" "$BOLD" "HOST" "UPGRADABLE" "HELD" "REBOOT" "DETAILS" "$RESET"
+      for idx in "''${!active_hosts[@]}"; do
+        host="''${active_hosts[$idx]}"
+        rc=1
+        if [ -f "$work_dir/probe.$idx.rc" ]; then
+          rc=$(cat "$work_dir/probe.$idx.rc")
+        fi
+        if [ "$rc" -ne 0 ]; then
+          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "-" "-" "-" "UNREACHABLE"
+          failed_hosts+=("$host")
+          continue
+        fi
+
+        if is_nixos_host "$host"; then
+          IFS=$'\t' read -r status_state reboot_needed details _ _ <"$work_dir/probe.$idx.out"
+          if [ "$reboot_needed" = "yes" ]; then
+            reboot_hosts+=("$host")
+          fi
+          case "$status_state" in
+            up-to-date)
+              printf "%-12s %-12s %-8s %-10s %s\n" "$host" "0" "-" "$reboot_needed" "nixos ($details)"
+              ;;
+            outdated)
+              printf "%-12s %-12s %-8s %-10s %s\n" "$host" "1" "-" "$reboot_needed" "nixos ($details)"
+              ;;
+          esac
+        else
+          IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list _ <"$work_dir/probe.$idx.out"
+          if [ "$reboot_needed" = "yes" ]; then
+            reboot_hosts+=("$host")
+          fi
+          printf "%-12s %-12s %-8s %-10s %s\n" "$host" "$upgradable_count" "$held_count" "$reboot_needed" "$package_list"
+        fi
+      done
+
       if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
         echo ""
         log_warn "Pending reboot required on: ''${reboot_hosts[*]} (run 'update-homelab -r <host>' or 'update-homelab -ra' when ready)."
@@ -592,13 +662,255 @@ pkgs.writeShellApplication {
       exit $?
     fi
 
-    if [ "$reboot_only" = true ]; then
-      if [ "''${#failed_hosts[@]}" -gt 0 ]; then
-        log_error "Failed to reboot: ''${failed_hosts[*]}"
-        exit 1
+    nixos_deploy_hosts=()
+    nixos_deploy_store_paths=()
+    nixos_deploy_noninteractive=()
+    parallel_deploy_kinds=()
+    parallel_deploy_hosts=()
+    parallel_deploy_store_paths=()
+    interactive_nixos_hosts=()
+    interactive_nixos_store_paths=()
+    interactive_apt_hosts=()
+
+    for idx in "''${!active_hosts[@]}"; do
+      host="''${active_hosts[$idx]}"
+      rc=1
+      if [ -f "$work_dir/probe.$idx.rc" ]; then
+        rc=$(cat "$work_dir/probe.$idx.rc")
       fi
-      exit 0
+      if [ "$rc" -ne 0 ]; then
+        log_error "Failed to inspect $host."
+        failed_hosts+=("$host")
+        continue
+      fi
+
+      if is_nixos_host "$host"; then
+        IFS=$'\t' read -r status_state reboot_needed details local_system noninteractive_root <"$work_dir/probe.$idx.out"
+        case "$status_state" in
+          up-to-date)
+            log_info "$host: NixOS configuration already up to date ($details)."
+            if [ "$reboot_needed" = "yes" ]; then
+              reboot_hosts+=("$host")
+            fi
+            continue
+            ;;
+          outdated)
+            log_info "$host: NixOS update available ($details)"
+            ;;
+        esac
+
+        if [ "$confirm_each_host" = true ]; then
+          printf "Deploy NixOS configuration to %s? [y/N] " "$host"
+          IFS= read -r reply || reply=""
+          case "$reply" in
+            y|Y|yes|YES) ;;
+            *)
+              log_info "Skipped $host."
+              if [ "$reboot_needed" = "yes" ]; then
+                reboot_hosts+=("$host")
+              fi
+              continue
+              ;;
+          esac
+        fi
+
+        nixos_deploy_hosts+=("$host")
+        nixos_deploy_store_paths+=("$local_system")
+        nixos_deploy_noninteractive+=("$noninteractive_root")
+      else
+        IFS=$'\t' read -r upgradable_count held_count reboot_needed package_list noninteractive_root <"$work_dir/probe.$idx.out"
+        if [ "$upgradable_count" -eq 0 ]; then
+          if [ "$held_count" -gt 0 ]; then
+            log_info "$host: Already up to date ($held_count phased/held back)."
+          else
+            log_info "$host: Already up to date."
+          fi
+          if [ "$reboot_needed" = "yes" ]; then
+            reboot_hosts+=("$host")
+          fi
+          continue
+        fi
+
+        log_info "$host: $upgradable_count package(s) to upgrade: $package_list"
+        if [ "$confirm_each_host" = true ]; then
+          printf "Run apt-get upgrade on %s? [y/N] " "$host"
+          IFS= read -r reply || reply=""
+          case "$reply" in
+            y|Y|yes|YES) ;;
+            *)
+              log_info "Skipped $host."
+              if [ "$reboot_needed" = "yes" ]; then
+                reboot_hosts+=("$host")
+              fi
+              continue
+              ;;
+          esac
+        fi
+
+        if [ "$noninteractive_root" = "yes" ]; then
+          parallel_deploy_kinds+=("apt")
+          parallel_deploy_hosts+=("$host")
+          parallel_deploy_store_paths+=("")
+        else
+          interactive_apt_hosts+=("$host")
+        fi
+      fi
+    done
+
+    if [ "''${#nixos_deploy_hosts[@]}" -gt 0 ]; then
+      nix_build_installables=()
+      for host in "''${nixos_deploy_hosts[@]}"; do
+        nix_build_installables+=("$REPO#nixosConfigurations.$host.config.system.build.toplevel")
+      done
+
+      log_info "Building NixOS configurations for: ''${nixos_deploy_hosts[*]}..."
+      nix build --no-link --keep-going "''${nix_build_installables[@]}" || true
+
+      for idx in "''${!nixos_deploy_hosts[@]}"; do
+        host="''${nixos_deploy_hosts[$idx]}"
+        store_path="''${nixos_deploy_store_paths[$idx]}"
+        noninteractive_root="''${nixos_deploy_noninteractive[$idx]}"
+
+        if [ ! -x "$store_path/bin/switch-to-configuration" ]; then
+          log_error "Failed to build NixOS configuration for $host."
+          failed_hosts+=("$host")
+          continue
+        fi
+
+        if [ "$noninteractive_root" = "yes" ]; then
+          parallel_deploy_kinds+=("nixos")
+          parallel_deploy_hosts+=("$host")
+          parallel_deploy_store_paths+=("$store_path")
+        else
+          interactive_nixos_hosts+=("$host")
+          interactive_nixos_store_paths+=("$store_path")
+        fi
+      done
     fi
+
+    if [ "''${#parallel_deploy_hosts[@]}" -eq 1 ]; then
+      kind="''${parallel_deploy_kinds[0]}"
+      host="''${parallel_deploy_hosts[0]}"
+      store_path="''${parallel_deploy_store_paths[0]}"
+
+      if [ "$kind" = "nixos" ]; then
+        if ! update_single_nixos_host_store_path "$host" "$store_path" false; then
+          log_error "Failed to deploy NixOS configuration to $host."
+          failed_hosts+=("$host")
+        else
+          IFS=$'\t' read -r post_reboot_status post_reboot_reasons <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+          if [ "$post_reboot_status" = "yes" ]; then
+            log_warn "$host: Reboot required to apply: $post_reboot_reasons"
+            reboot_hosts+=("$host")
+          fi
+        fi
+      else
+        if ! update_single_apt_host "$host" false; then
+          log_error "Failed to update $host."
+          failed_hosts+=("$host")
+        else
+          IFS=$'\t' read -r post_reboot_status _ <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+          if [ "$post_reboot_status" = "yes" ]; then
+            reboot_hosts+=("$host")
+          fi
+        fi
+      fi
+    elif [ "''${#parallel_deploy_hosts[@]}" -gt 1 ]; then
+      declare -A pid_to_idx=()
+      log_info "Updating ''${#parallel_deploy_hosts[@]} hosts in parallel: ''${parallel_deploy_hosts[*]}"
+
+      for idx in "''${!parallel_deploy_hosts[@]}"; do
+        kind="''${parallel_deploy_kinds[$idx]}"
+        host="''${parallel_deploy_hosts[$idx]}"
+        store_path="''${parallel_deploy_store_paths[$idx]}"
+
+        (
+          rc=0
+          if [ "$kind" = "nixos" ]; then
+            update_single_nixos_host_store_path "$host" "$store_path" true || rc=$?
+          else
+            update_single_apt_host "$host" true || rc=$?
+          fi
+          printf '%s\n' "$rc" >"$work_dir/deploy.$idx.rc"
+          if [ "$rc" -eq 0 ]; then
+            probe_reboot_required "$host" >"$work_dir/deploy.$idx.reboot" || printf 'no\t-\n' >"$work_dir/deploy.$idx.reboot"
+          fi
+          exit "$rc"
+        ) >"$work_dir/deploy.$idx.log" 2>&1 &
+        pid_to_idx["$!"]="$idx"
+      done
+
+      while [ "''${#pid_to_idx[@]}" -gt 0 ]; do
+        done_pid=""
+        pid_keys=("''${!pid_to_idx[@]}")
+        wait -n -p done_pid "''${pid_keys[@]}" || true
+        if [ -z "$done_pid" ]; then
+          break
+        fi
+        idx="''${pid_to_idx[$done_pid]}"
+        unset 'pid_to_idx[$done_pid]'
+
+        kind="''${parallel_deploy_kinds[$idx]}"
+        host="''${parallel_deploy_hosts[$idx]}"
+        rc=1
+        if [ -f "$work_dir/deploy.$idx.rc" ]; then
+          rc=$(cat "$work_dir/deploy.$idx.rc")
+        fi
+
+        if [ "$rc" -ne 0 ]; then
+          if [ "$kind" = "nixos" ]; then
+            log_error "Failed to deploy NixOS configuration to $host."
+          else
+            log_error "Failed to update $host."
+          fi
+          if [ -s "$work_dir/deploy.$idx.log" ]; then
+            printf '%s\n' "--- $host output ---"
+            cat "$work_dir/deploy.$idx.log"
+          fi
+          failed_hosts+=("$host")
+        else
+          log_success "$host: Update complete."
+          post_reboot_status="no"
+          post_reboot_reasons="-"
+          if [ -f "$work_dir/deploy.$idx.reboot" ]; then
+            IFS=$'\t' read -r post_reboot_status post_reboot_reasons <"$work_dir/deploy.$idx.reboot"
+          fi
+          if [ "$post_reboot_status" = "yes" ]; then
+            if [ "$kind" = "nixos" ]; then
+              log_warn "$host: Reboot required to apply: $post_reboot_reasons"
+            fi
+            reboot_hosts+=("$host")
+          fi
+        fi
+      done
+    fi
+
+    for idx in "''${!interactive_nixos_hosts[@]}"; do
+      host="''${interactive_nixos_hosts[$idx]}"
+      store_path="''${interactive_nixos_store_paths[$idx]}"
+      if ! update_single_nixos_host_store_path "$host" "$store_path" false; then
+        log_error "Failed to deploy NixOS configuration to $host."
+        failed_hosts+=("$host")
+        continue
+      fi
+      IFS=$'\t' read -r post_reboot_status post_reboot_reasons <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+      if [ "$post_reboot_status" = "yes" ]; then
+        log_warn "$host: Reboot required to apply: $post_reboot_reasons"
+        reboot_hosts+=("$host")
+      fi
+    done
+
+    for host in "''${interactive_apt_hosts[@]}"; do
+      if ! update_single_apt_host "$host" false; then
+        log_error "Failed to update $host."
+        failed_hosts+=("$host")
+        continue
+      fi
+      IFS=$'\t' read -r post_reboot_status _ <<<"$(probe_reboot_required "$host" || printf 'no\t-\n')"
+      if [ "$post_reboot_status" = "yes" ]; then
+        reboot_hosts+=("$host")
+      fi
+    done
 
     echo ""
     if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
