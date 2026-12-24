@@ -16,7 +16,7 @@ let
   defaultAptHosts =
     pkgs.lib.filter (name: (externalHosts ? ${name}) && !(builtins.elem name nixServerHosts))
       [
-        "proxmox"
+        "pve-n150"
       ];
   defaultHosts = defaultAptHosts ++ nixServerHosts;
   nixosRebootReasonsSnippet = buildNixosRebootReasonsSnippet "/run/current-system";
@@ -72,15 +72,15 @@ pkgs.writeShellApplication {
       -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
       -i,  --interactive  Prompt [y/N] before applying updates to each host
       -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
-      -ra, --reboot-all   Reboot-only mode: reboot all default guest hosts with a pending reboot; skips proxmox (run '-r proxmox' manually)
+      -ra, --reboot-all   Reboot-only mode: reboot all default guest hosts with a pending reboot; skips Proxmox hypervisors (run '-r pve-n150' manually)
       -h,  --help         Show this help message
 
     Examples:
       update-homelab --check                  # Inspect pending updates and NixOS drift
       update-homelab                          # Update default hosts (apt + NixOS)
-      update-homelab -i proxmox ssh-jump      # Update specific hosts with per-host [y/N] prompt
-      update-homelab -r proxmox               # Reboot proxmox only
-      update-homelab -ra                      # Reboot pending guest VMs in parallel (skips proxmox)
+      update-homelab -i pve-n150 ssh-jump     # Update specific hosts with per-host [y/N] prompt
+      update-homelab -r pve-n150              # Reboot pve-n150 only
+      update-homelab -ra                      # Reboot pending guest VMs in parallel (skips hypervisors)
     EOF
     }
 
@@ -416,7 +416,7 @@ pkgs.writeShellApplication {
 
       for host in "$@"; do
         case "$host" in
-          proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
+          pve-*|proxmox|pve) hypervisor_reboot_hosts+=("$host") ;;
           *) guest_reboot_hosts+=("$host") ;;
         esac
       done
@@ -501,7 +501,7 @@ pkgs.writeShellApplication {
         if [ "$reboot_status" = "yes" ]; then
           log_info "$host: Reboot pending ($reboot_reasons)."
           case "$host" in
-            proxmox|pve) pending_hypervisor_reboot_hosts+=("$host") ;;
+            pve-*|proxmox|pve) pending_hypervisor_reboot_hosts+=("$host") ;;
             *) pending_guest_reboot_hosts+=("$host") ;;
           esac
         fi
@@ -522,7 +522,7 @@ pkgs.writeShellApplication {
       fi
 
       if [ "''${#pending_hypervisor_reboot_hosts[@]}" -gt 0 ]; then
-        log_warn "Skipping hypervisor reboot on: ''${pending_hypervisor_reboot_hosts[*]} (run 'update-homelab -r proxmox' manually when ready)."
+        log_warn "Skipping hypervisor reboot on: ''${pending_hypervisor_reboot_hosts[*]} (run 'update-homelab -r <hypervisor>' manually when ready)."
       fi
 
       if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
@@ -585,7 +585,7 @@ pkgs.writeShellApplication {
       fi
 
       if [ "''${#target_hosts[@]}" -eq 0 ]; then
-        log_error "--reboot requires one or more explicit host names (e.g. update-homelab -r proxmox)."
+        log_error "--reboot requires one or more explicit host names (e.g. update-homelab -r pve-n150)."
         exit 1
       fi
     fi

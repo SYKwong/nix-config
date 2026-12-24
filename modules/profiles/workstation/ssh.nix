@@ -54,10 +54,9 @@ let
   hostConfigs = lib.concatLines (lib.mapAttrsToList renderHostConfig hosts);
 
   externalHostDefs = {
-    proxmox = {
+    "pve-n150" = {
       hostName = "proxmox.home.arpa";
       user = "root";
-      aliases = [ "pve" ];
     };
     truenas = {
       hostName = "truenas.home.arpa";
