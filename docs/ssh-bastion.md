@@ -30,6 +30,13 @@ flowchart LR
 
 ## 2. Proxmox VM Provisioning & `nixos-anywhere` Bootstrap
 
+> [!TIP]
+> For the general automated workflow across all `role = "server"` VMs, see [Proxmox VM Provisioning & Deployment](/nix-config/proxmox-vm/) — you can provision `ssh-jump` end-to-end with:
+>
+> ```bash
+> just provision-vm --cores 1 --memory 1024 --disk 16G --snapshot bastion-verified ssh-jump
+> ```
+
 Provision the VM with **UEFI (OVMF)** and Disko-compatible VirtIO-SCSI storage so `modules/profiles/proxmox-vm/` can boot and partition `/dev/sda` declaratively.
 
 ### VM Hardware Settings

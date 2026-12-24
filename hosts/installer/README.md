@@ -6,7 +6,7 @@ This directory defines a lightweight, reproducible NixOS installer ISO image pre
 
 ## Highlights
 
-- **mDNS Hostname Resolution**: Advertises itself as `installer.local` via Avahi. No need to scan for IP addresses on your router or type `ip a` on the target machine.
+- **mDNS & QEMU Guest Agent**: Advertises itself as `installer.local` via Avahi and runs `qemu-guest-agent` so Proxmox (`provision-proxmox-vm`) can query the live ISO's DHCP IPv4 automatically via `qm guest cmd`.
 - **Pre-baked SSH Keys**: Workstation public keys from [`secrets/keys.nix`](../../secrets/keys.nix) are embedded directly into `root` and `nixos` user accounts, enabling instant passwordless SSH.
 - **Pre-embedded Repository & Installer**: The full `nix-config` repository snapshot is pre-provisioned at `~/nix-config` as an initialized, writable Git repository, and `install-nixos` is pre-baked into `$PATH`. _(Active internet access is required for `install-nixos`'s `git pull`; fork adopters should update `origin` in `default.nix` or `~/nix-config`.)_
 - **Embedded Tooling**: Pre-bundles `install-nixos`, Git, Neovim, Tmux, 7-Zip, Parted, cURL, and disk rescue utilities (`smartmontools`, `nvme-cli`, `lvm2`, `e2fsprogs`; Disko is fetched on demand via `nix run`).

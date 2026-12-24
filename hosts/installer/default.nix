@@ -45,6 +45,9 @@ in
     settings.PermitRootLogin = "prohibit-password";
   };
 
+  # Enable QEMU Guest Agent so Proxmox can report the live ISO DHCP IPv4 automatically
+  services.qemuGuest.enable = true;
+
   # Pre-authorize workstation user public keys from secrets/keys.nix
   users.users.root.openssh.authorizedKeys.keys = userPublicKeys;
   users.users.nixos.openssh.authorizedKeys.keys = userPublicKeys;

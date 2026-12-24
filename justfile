@@ -96,6 +96,10 @@ eval host=`hostname`:
 build-iso:
     nix build .#nixosConfigurations.installer.config.system.build.isoImage
 
+# Provision a Proxmox KVM guest and bootstrap NixOS via nixos-anywhere
+provision-vm *args:
+    provision-proxmox-vm {{ args }}
+
 # Sync private wallpapers, update wallpapers input, rebuild, and open auto-merge MR
 wallpaper:
     update-wallpaper

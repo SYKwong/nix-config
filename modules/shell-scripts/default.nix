@@ -183,6 +183,7 @@ let
   scripts = {
     inherit rebuild;
     post-install = import ./post-install.nix common;
+    provision-proxmox-vm = import ./provision-proxmox-vm.nix common;
     kb-light-manager = import ./kb-light-manager.nix common;
     rofi-keybinds = import ./rofi-keybinds.nix common;
     display-brightness = import ./display-brightness.nix common;
