@@ -15,6 +15,8 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.coreutils
     pkgs.gawk
+    pkgs.git
+    pkgs.nix
     pkgs.openssh
     pkgs.python3
   ];
@@ -40,9 +42,11 @@ pkgs.writeShellApplication {
       6. Upgrades the SSH host key to ECDSA P-384 (refuses if already clustered),
          writes /etc/ssh/sshd_config.d/99-homelab-hardening.conf, validates via
          'sshd -t', and reloads ssh
-      7. Registers the node's ECDSA P-384 host key in $REPO/secrets/keys.nix
-         (externalHosts), which automatically derives its SSH alias, knownHosts,
-         and update-homelab entry (skip with --no-register)
+      7. Switches $REPO to 'feat/add-<node>' if currently on main/master,
+         registers the node's ECDSA P-384 host key in $REPO/secrets/keys.nix
+         (auto-deriving its SSH alias, knownHosts, and update-homelab entry),
+         and commits/pushes via 'git lazy' when the worktree has no other edits
+         (skip with --no-register)
 
     Options:
       --name <alias>   Logical fleet node name (e.g. pve-n17; defaults to the
@@ -140,7 +144,7 @@ pkgs.writeShellApplication {
       log_info "[dry-run] Would enable fstrim.timer, check chronyc tracking, and ensure vmbr0 is VLAN-aware"
       log_info "[dry-run] Would ensure ECDSA P-384 host key (skipping if /etc/pve/corosync.conf exists) and harden sshd"
       if [ "$register_in_repo" = true ]; then
-        log_info "[dry-run] Would upsert externalHosts.\"''${node_name:-<auto-detect>}\" in $REPO/secrets/keys.nix (auto-wires ssh.nix and update-homelab.nix)"
+        log_info "[dry-run] Would switch $REPO off main to feat/add-''${node_name:-<auto-detect>} (if on main), upsert externalHosts.\"''${node_name:-<auto-detect>}\" in $REPO/secrets/keys.nix, and run git lazy"
       else
         log_info "[dry-run] Would print secrets/keys.nix snippet (--no-register)"
       fi
@@ -332,6 +336,17 @@ pkgs.writeShellApplication {
     echo ""
     keys_file="$REPO/secrets/keys.nix"
     if [ "$register_in_repo" = true ] && [ -n "$ecdsa_host_key" ] && [ -f "$keys_file" ]; then
+      current_branch=$(git -C "$REPO" symbolic-ref --short HEAD 2>/dev/null || true)
+      if [ "$current_branch" = "main" ] || [ "$current_branch" = "master" ]; then
+        target_branch="feat/add-$node_name"
+        if git -C "$REPO" show-ref --verify --quiet "refs/heads/$target_branch"; then
+          git -C "$REPO" switch "$target_branch"
+        else
+          git -C "$REPO" switch -c "$target_branch"
+        fi
+        log_info "Switched $REPO from '$current_branch' to '$target_branch'."
+      fi
+
       python3 - "$keys_file" "$node_name" "$ecdsa_host_key" <<'PY'
     import pathlib
     import re
@@ -363,7 +378,23 @@ pkgs.writeShellApplication {
     PY
       log_success "Updated $keys_file (externalHosts.\"$node_name\")."
       log_info "SSH alias (ssh $node_name), knownHosts, and update-homelab are auto-derived from secrets/keys.nix."
-      printf "\nNext: add UniFi Local DNS (%s.home.arpa -> %s), review 'git -C %s diff', and run 'nrs'.\n" "$node_name" "$target" "$REPO"
+
+      active_branch=$(git -C "$REPO" symbolic-ref --short HEAD 2>/dev/null || true)
+      other_dirty=$(git -C "$REPO" status --porcelain | awk '$2 != "secrets/keys.nix" {print}' || true)
+      if git -C "$REPO" diff --quiet -- secrets/keys.nix; then
+        log_info "secrets/keys.nix already matches '$node_name'; skipping commit/push."
+      elif [ "$active_branch" = "main" ] || [ "$active_branch" = "master" ] || [ -z "$active_branch" ]; then
+        log_warn "Refusing to auto-push on '$active_branch'; commit and push secrets/keys.nix manually."
+      elif [ -n "$other_dirty" ]; then
+        log_warn "Other uncommitted changes detected in $REPO; skipping auto 'git lazy' so unrelated edits aren't staged."
+        printf "Review 'git -C %s status' and commit manually: git lazy \"feat(proxmox): onboard %s\"\n" "$REPO" "$node_name"
+      else
+        log_info "Committing and pushing '$active_branch' via 'git lazy'..."
+        git -C "$REPO" lazy "feat(proxmox): onboard $node_name"
+        log_success "Pushed branch '$active_branch' (feat(proxmox): onboard $node_name)."
+      fi
+
+      printf "\nNext:\n  1. Add UniFi Local DNS (%s.home.arpa -> %s)\n  2. Merge the MR for '%s' and run 'nrs'\n" "$node_name" "$target" "$active_branch"
     else
       log_info "Add this entry to $keys_file (under externalHosts) — ssh.nix and update-homelab.nix auto-derive pve-* nodes:"
       printf '\n  "%s" =\n    "%s";\n' "$node_name" "$ecdsa_host_key"
