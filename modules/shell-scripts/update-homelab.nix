@@ -14,9 +14,9 @@ let
     builtins.attrNames (pkgs.lib.filterAttrs (_: info: (info.role or "workstation") == "server") hosts)
   );
   defaultAptHosts = builtins.sort builtins.lessThan (
-    pkgs.lib.filter (name: (pkgs.lib.hasPrefix "pve-" name) && !(builtins.elem name nixServerHosts)) (
-      builtins.attrNames externalHosts
-    )
+    pkgs.lib.filter (
+      name: (pkgs.lib.hasPrefix "pve-" name || name == "pbs") && !(builtins.elem name nixServerHosts)
+    ) (builtins.attrNames externalHosts)
   );
   defaultHosts = defaultAptHosts ++ nixServerHosts;
   nixosRebootReasonsSnippet = buildNixosRebootReasonsSnippet "/run/current-system";

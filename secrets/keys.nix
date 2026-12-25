@@ -48,5 +48,6 @@
     truenas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrZ1s6+K990tCf/R3OhBjRr66qKbxuRXZ1Z9A4tH6HJ";
     "pve-aix1pro" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAIzlENVIyxcx1SYUtg8NlIEKISYjElG0KYxXKXgsPBs9ccUmQAEHpvuTHlRqHohJj4DKvMhkdtKjdY7o/G9YuJgGKve4vOvlY35Y7eu5LBjweVJPyY1QeWZuDmyRnUMBw==";
+    pbs = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBFq71MuTZv7jEjak+Qcsp/1pQH1inplPyFbQAFwNM3iRiSmthzLVhW4Ky58T8o0g08N47QlB1PvhqYxV0B/RMOVUeKgKuuEjGpNMAi4tEUE7EllhIwxC/Wt9hEo65nx2jg==";
   };
 }

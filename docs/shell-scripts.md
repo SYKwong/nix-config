@@ -89,7 +89,7 @@ If none of the candidate paths contain an initialized `.git` repository, the scr
 
 - **Target Resolution & `./adopt.sh` Compatibility:**
   - `role = "server"` NixOS VMs are discovered dynamically from `hosts` in `outputs.nix`.
-  - Remaining Debian/Ubuntu Proxmox targets (`pve-*`) are auto-discovered from `keys.externalHosts` in `secrets/keys.nix` (excluding hosts already migrated to NixOS `server` role), so adding a `pve-*` key to `secrets/keys.nix` wires both `ssh.nix` and `update-homelab` automatically, and adopted forks start cleanly with an empty list unless hosts are passed on the command line (e.g., `update-homelab pve-n150`).
+  - Remaining Debian/Ubuntu Proxmox targets (`pve-*` and `pbs`) are auto-discovered from `keys.externalHosts` in `secrets/keys.nix` (excluding hosts already migrated to NixOS `server` role), so adding a `pve-*` or `pbs` key to `secrets/keys.nix` wires both `ssh.nix` and `update-homelab` automatically, and adopted forks start cleanly with an empty list unless hosts are passed on the command line (e.g., `update-homelab pve-n150`).
   - `truenas` is explicitly excluded (TrueNAS OS is WebUI-managed and Docker Compose stacks are reconciled by `doco-cd` + Renovate; passing `truenas` directly logs a warning and skips it).
 - **Parallel Execution & Output Handling:**
   - **Probes:** All non-`truenas` hosts are probed in parallel over SSH (and each NixOS VM's `nix eval` runs concurrently with its SSH probe), reporting whether root or passwordless `sudo -n` is available. `--check` prints aligned rows in deterministic target order once all probes finish.

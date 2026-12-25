@@ -1,5 +1,6 @@
 let
   appsAddress = "192.168.50.20";
+  pbsAddress = "192.168.50.9";
   pveAix1proAddress = "192.168.50.11";
   pveN150Address = "192.168.50.10";
   truenasAddress = "192.168.51.10";
@@ -60,6 +61,12 @@ in
     "pve-n150.kyle-kwong.com" = {
       name = "Proxmox (N150)";
       proxyPass = "https://${pveN150Address}:8006";
+      extraConfig = proxmoxExtraConfig;
+    };
+
+    "pbs.kyle-kwong.com" = {
+      name = "Proxmox Backup Server";
+      proxyPass = "https://${pbsAddress}:8007";
       extraConfig = proxmoxExtraConfig;
     };
 
