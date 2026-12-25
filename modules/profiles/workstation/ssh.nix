@@ -63,10 +63,6 @@ let
       hostName = "pbs.home.arpa";
       user = "root";
     };
-    pdm = {
-      hostName = "pdm.home.arpa";
-      user = "root";
-    };
     truenas = {
       hostName = "truenas.home.arpa";
       user = "truenas_admin";
