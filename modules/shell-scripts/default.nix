@@ -11,6 +11,7 @@ let
 
   logHelpers = ''
     if [ -t 1 ]; then
+      # shellcheck disable=SC2034
       BOLD="\033[1m"
       GREEN="\033[1;32m"
       BLUE="\033[1;34m"
@@ -18,6 +19,7 @@ let
       RED="\033[1;31m"
       RESET="\033[0m"
     else
+      # shellcheck disable=SC2034
       BOLD=""
       GREEN=""
       BLUE=""
@@ -182,6 +184,7 @@ let
 
   scripts = {
     inherit rebuild;
+    deploy-nixos-hosts = import ./deploy-nixos-hosts.nix common;
     post-install = import ./post-install.nix common;
     provision-proxmox-vm = import ./provision-proxmox-vm.nix common;
     setup-proxmox-node = import ./setup-proxmox-node.nix common;
