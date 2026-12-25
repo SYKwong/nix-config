@@ -53,7 +53,12 @@ let
 
   hostConfigs = lib.concatLines (lib.mapAttrsToList renderHostConfig hosts);
 
-  externalHostDefs = {
+  autoProxmoxHostDefs = lib.mapAttrs (name: _: {
+    hostName = "${name}.home.arpa";
+    user = "root";
+  }) (lib.filterAttrs (name: _: lib.hasPrefix "pve-" name) externalHosts);
+
+  externalHostDefs = autoProxmoxHostDefs // {
     "pve-n150" = {
       hostName = "proxmox.home.arpa";
       user = "root";

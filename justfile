@@ -100,6 +100,10 @@ build-iso:
 provision-vm *args:
     provision-proxmox-vm {{ args }}
 
+# Onboard a fresh bare-metal Proxmox VE node (SSH keys, repos, VLAN bridge, sshd hardening)
+setup-pve-node *args:
+    setup-proxmox-node {{ args }}
+
 # Sync private wallpapers, update wallpapers input, rebuild, and open auto-merge MR
 wallpaper:
     update-wallpaper

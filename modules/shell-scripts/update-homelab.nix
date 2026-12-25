@@ -13,11 +13,11 @@ let
   nixServerHosts = builtins.sort builtins.lessThan (
     builtins.attrNames (pkgs.lib.filterAttrs (_: info: (info.role or "workstation") == "server") hosts)
   );
-  defaultAptHosts =
-    pkgs.lib.filter (name: (externalHosts ? ${name}) && !(builtins.elem name nixServerHosts))
-      [
-        "pve-n150"
-      ];
+  defaultAptHosts = builtins.sort builtins.lessThan (
+    pkgs.lib.filter (name: (pkgs.lib.hasPrefix "pve-" name) && !(builtins.elem name nixServerHosts)) (
+      builtins.attrNames externalHosts
+    )
+  );
   defaultHosts = defaultAptHosts ++ nixServerHosts;
   nixosRebootReasonsSnippet = buildNixosRebootReasonsSnippet "/run/current-system";
 in

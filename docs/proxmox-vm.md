@@ -72,6 +72,7 @@ The packaged `provision-proxmox-vm` script (`modules/shell-scripts/provision-pro
 
 ### Prerequisites
 
+- On a brand-new bare-metal Proxmox VE host, run `just setup-pve-node --name <node> [--ceph] <ip>` first to authorize workstation SSH keys, switch to no-subscription APT repos, enable VLAN-aware `vmbr0`, rotate to an ECDSA P-384 host key, and harden `sshd`.
 - A temporary DHCP scratch range on the target VLAN (e.g., `.240–.253` on VLAN `50`) so the installer ISO obtains a lease before `nixos-anywhere` writes the static IPv4 config.
 - Passwordless SSH access to `pve-n150` (configured via `modules/profiles/workstation/ssh.nix`; override with `--proxmox-host <node>` for future cluster nodes).
 
