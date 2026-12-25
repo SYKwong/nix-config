@@ -46,5 +46,7 @@
     # TrueNAS 27.0.0 middleware provisions default ssh-keygen -A keys (Ed25519/RSA/ECDSA P-256)
     # with no WebUI ECDSA P-384 host-key rotation; revisit once TrueNAS adds native support (#64).
     truenas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrZ1s6+K990tCf/R3OhBjRr66qKbxuRXZ1Z9A4tH6HJ";
+    "pve-aix1pro" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAIzlENVIyxcx1SYUtg8NlIEKISYjElG0KYxXKXgsPBs9ccUmQAEHpvuTHlRqHohJj4DKvMhkdtKjdY7o/G9YuJgGKve4vOvlY35Y7eu5LBjweVJPyY1QeWZuDmyRnUMBw==";
   };
 }
