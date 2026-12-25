@@ -59,10 +59,6 @@ let
   }) (lib.filterAttrs (name: _: lib.hasPrefix "pve-" name) externalHosts);
 
   externalHostDefs = autoProxmoxHostDefs // {
-    "pve-n150" = {
-      hostName = "proxmox.home.arpa";
-      user = "root";
-    };
     truenas = {
       hostName = "truenas.home.arpa";
       user = "truenas_admin";

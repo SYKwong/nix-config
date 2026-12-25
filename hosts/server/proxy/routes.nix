@@ -1,8 +1,16 @@
 let
   appsAddress = "192.168.50.20";
-  proxmoxAddress = "192.168.50.10";
+  pveAix1proAddress = "192.168.50.11";
+  pveN150Address = "192.168.50.10";
   truenasAddress = "192.168.51.10";
   unifiAddress = "192.168.1.2";
+
+  proxmoxExtraConfig = ''
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    client_max_body_size 0;
+  '';
 in
 {
   domain = "kyle-kwong.com";
@@ -21,13 +29,20 @@ in
 
     "proxmox.kyle-kwong.com" = {
       name = "Proxmox";
-      proxyPass = "https://${proxmoxAddress}:8006";
-      extraConfig = ''
-        proxy_buffering off;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        client_max_body_size 0;
-      '';
+      proxyPass = "https://${pveAix1proAddress}:8006";
+      extraConfig = proxmoxExtraConfig;
+    };
+
+    "pve-aix1pro.kyle-kwong.com" = {
+      name = "Proxmox (AI X1 Pro)";
+      proxyPass = "https://${pveAix1proAddress}:8006";
+      extraConfig = proxmoxExtraConfig;
+    };
+
+    "pve-n150.kyle-kwong.com" = {
+      name = "Proxmox (N150)";
+      proxyPass = "https://${pveN150Address}:8006";
+      extraConfig = proxmoxExtraConfig;
     };
 
     "ui.kyle-kwong.com" = {
