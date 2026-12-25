@@ -1,5 +1,6 @@
 let
   appsAddress = "192.168.50.20";
+  pdmAddress = "192.168.50.8";
   pbsAddress = "192.168.50.9";
   pveAix1proAddress = "192.168.50.11";
   pveN150Address = "192.168.50.10";
@@ -67,6 +68,12 @@ in
     "pbs.kyle-kwong.com" = {
       name = "Proxmox Backup Server";
       proxyPass = "https://${pbsAddress}:8007";
+      extraConfig = proxmoxExtraConfig;
+    };
+
+    "pdm.kyle-kwong.com" = {
+      name = "Proxmox Datacenter Manager";
+      proxyPass = "https://${pdmAddress}:8443";
       extraConfig = proxmoxExtraConfig;
     };
 

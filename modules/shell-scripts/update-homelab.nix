@@ -15,7 +15,9 @@ let
   );
   defaultAptHosts = builtins.sort builtins.lessThan (
     pkgs.lib.filter (
-      name: (pkgs.lib.hasPrefix "pve-" name || name == "pbs") && !(builtins.elem name nixServerHosts)
+      name:
+      (pkgs.lib.hasPrefix "pve-" name || name == "pbs" || name == "pdm")
+      && !(builtins.elem name nixServerHosts)
     ) (builtins.attrNames externalHosts)
   );
   defaultHosts = defaultAptHosts ++ nixServerHosts;
