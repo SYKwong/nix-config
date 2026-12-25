@@ -15,6 +15,20 @@ in
 {
   domain = "kyle-kwong.com";
 
+  upstreams = {
+    proxmox_cluster.servers = {
+      "${pveAix1proAddress}:8006" = {
+        max_fails = 2;
+        fail_timeout = "10s";
+      };
+      "${pveN150Address}:8006" = {
+        backup = true;
+        max_fails = 2;
+        fail_timeout = "10s";
+      };
+    };
+  };
+
   hosts = {
     "home.kyle-kwong.com" = {
       name = "Glance";
@@ -29,8 +43,11 @@ in
 
     "proxmox.kyle-kwong.com" = {
       name = "Proxmox";
-      proxyPass = "https://${pveAix1proAddress}:8006";
-      extraConfig = proxmoxExtraConfig;
+      proxyPass = "https://proxmox_cluster";
+      extraConfig = proxmoxExtraConfig + ''
+        proxy_connect_timeout 3s;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+      '';
       monitor = false;
     };
 

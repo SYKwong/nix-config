@@ -54,6 +54,7 @@ in
     recommendedGzipSettings = true;
     clientMaxBodySize = "2000m";
     proxyTimeout = "90s";
+    upstreams = routes.upstreams or { };
 
     virtualHosts = {
       "_" = {
