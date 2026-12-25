@@ -31,6 +31,7 @@ in
       name = "Proxmox";
       proxyPass = "https://${pveAix1proAddress}:8006";
       extraConfig = proxmoxExtraConfig;
+      monitor = false;
     };
 
     "pve-aix1pro.kyle-kwong.com" = {
