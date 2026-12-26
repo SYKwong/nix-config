@@ -27,6 +27,7 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.coreutils
     pkgs.gawk
+    pkgs.jq
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
@@ -71,16 +72,16 @@ pkgs.writeShellApplication {
     Options:
       -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
       -i,  --interactive  Prompt [y/N] before applying updates to each host
-      -r,  --reboot       Reboot-only mode: reboot the specified host(s) (cannot be combined with other flags)
-      -ra, --reboot-all   Reboot-only mode: reboot all default guest hosts with a pending reboot; skips Proxmox hypervisors (run '-r pve-n150' manually)
+      -r,  --reboot       Reboot-only mode: reboot the specified host(s); drains/restores Proxmox hypervisors via live migration (cannot be combined with other flags)
+      -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (guest VMs in parallel, then Proxmox hypervisors rolling one-by-one with live drain & restore)
       -h,  --help         Show this help message
 
     Examples:
       update-homelab --check                  # Inspect pending updates and NixOS drift
       update-homelab                          # Update default hosts (apt + NixOS)
       update-homelab -i pve-n150 ssh-jump     # Update specific hosts with per-host [y/N] prompt
-      update-homelab -r pve-n150              # Reboot pve-n150 only
-      update-homelab -ra                      # Reboot pending guest VMs in parallel (skips hypervisors)
+      update-homelab -r pve-n150              # Drain, reboot, and restore pve-n150
+      update-homelab -ra                      # Reboot pending guests in parallel, then rolling-reboot pending hypervisors
     EOF
     }
 
@@ -409,6 +410,237 @@ pkgs.writeShellApplication {
       done
     }
 
+    resolve_proxmox_peer_ssh_host() {
+      local peer_node="$1"
+      local candidate
+      for candidate in "pve-$peer_node" "$peer_node"; do
+        if ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$candidate" true 2>/dev/null; then
+          printf '%s\n' "$candidate"
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    migrate_proxmox_guest() {
+      local source_ssh_host="$1"
+      local guest_type="$2"
+      local vmid="$3"
+      local guest_name="$4"
+      local target_node="$5"
+
+      log_info "Migrating $guest_type $vmid ($guest_name) from $source_ssh_host -> $target_node..."
+      if [ "$guest_type" = "qemu" ]; then
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
+          "qm migrate $vmid $target_node --online --with-local-disks"
+      else
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
+          "pct migrate $vmid $target_node --restart"
+      fi
+    }
+
+    wait_for_proxmox_recovery() {
+      local host="$1"
+      local pre_boot_id="$2"
+      local require_quorum="$3"
+      local max_wait_seconds=300
+      local poll_interval_seconds=5
+      local elapsed=0
+      local current_boot_id=""
+      local status_json=""
+      local quorate="0"
+
+      log_info "Waiting for $host to reboot and rejoin cluster (timeout: ''${max_wait_seconds}s)..."
+      while [ "$elapsed" -lt "$max_wait_seconds" ]; do
+        sleep "$poll_interval_seconds"
+        elapsed=$((elapsed + poll_interval_seconds))
+
+        current_boot_id=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null || true)
+        if [ -z "$current_boot_id" ] || [ "$current_boot_id" = "$pre_boot_id" ]; then
+          continue
+        fi
+
+        if [ "$require_quorum" != "true" ]; then
+          log_success "$host is back online after reboot."
+          return 0
+        fi
+
+        status_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'pvesh get /cluster/status --output-format json' 2>/dev/null || true)
+        quorate=$(printf '%s' "$status_json" | jq -r '[.[] | select(.type == "cluster")][0].quorate // 0' 2>/dev/null || printf '0')
+        if [ "$quorate" = "1" ]; then
+          log_success "$host is back online and quorate."
+          return 0
+        fi
+      done
+
+      log_error "Timed out waiting for $host to recover after reboot."
+      return 1
+    }
+
+    drain_and_reboot_proxmox_hypervisor() {
+      local host="$1"
+      local wait_when_empty="$2"
+      local pre_boot_id=""
+      local status_json=""
+      local resources_json=""
+      local self_node=""
+      local has_cluster=""
+      local quorate=""
+      local running_guests=()
+      local guest_line=""
+      local guest_type=""
+      local vmid=""
+      local guest_name=""
+      local guest_mem=0
+      local total_guest_mem=0
+      local peer_info=""
+      local peer_node=""
+      local peer_free_ram=0
+      local peer_ssh_host=""
+      local ram_buffer_bytes=536870912
+      local migrated_guests=()
+      local entry=""
+      local restore_failed=false
+
+      if ! pre_boot_id=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null); then
+        log_error "Failed to inspect boot ID on $host."
+        return 1
+      fi
+
+      if ! status_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'pvesh get /cluster/status --output-format json' 2>/dev/null); then
+        log_error "Failed to query Proxmox cluster status on $host."
+        return 1
+      fi
+
+      if ! resources_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'pvesh get /cluster/resources --output-format json' 2>/dev/null); then
+        log_error "Failed to query Proxmox cluster resources on $host."
+        return 1
+      fi
+
+      self_node=$(printf '%s' "$status_json" | jq -r '[.[] | select(.type == "node" and .local == 1)][0].name // empty')
+      has_cluster=$(printf '%s' "$status_json" | jq -r 'if ([.[] | select(.type == "cluster")] | length) > 0 then "true" else "false" end')
+      quorate=$(printf '%s' "$status_json" | jq -r '[.[] | select(.type == "cluster")][0].quorate // 0')
+
+      if [ -z "$self_node" ]; then
+        log_error "Could not determine local Proxmox node name on $host."
+        return 1
+      fi
+
+      mapfile -t running_guests < <(
+        printf '%s' "$resources_json" | jq -r --arg self "$self_node" '
+          .[]
+          | select((.type == "qemu" or .type == "lxc") and .node == $self and .status == "running")
+          | "\(.type)\t\(.vmid)\t\(.name // .vmid)\t\(.mem // 0)"
+        '
+      )
+
+      if [ "''${#running_guests[@]}" -eq 0 ]; then
+        log_info "$host ($self_node): No running guests to drain; rebooting directly."
+        if ! reboot_single_host "$host"; then
+          return 1
+        fi
+        if [ "$wait_when_empty" = "true" ]; then
+          wait_for_proxmox_recovery "$host" "$pre_boot_id" "$has_cluster" || return 1
+        fi
+        return 0
+      fi
+
+      if [ "$has_cluster" != "true" ] || [ "$quorate" != "1" ]; then
+        log_warn "Skipping reboot of $host ($self_node): ''${#running_guests[@]} running guest(s) present and cluster is not quorate."
+        return 1
+      fi
+
+      peer_info=$(
+        printf '%s' "$resources_json" | jq -r --arg self "$self_node" '
+          [
+            .[]
+            | select(.type == "node" and .node != $self and .status == "online")
+            | { node: .node, free_ram: ((.maxmem // 0) - (.mem // 0)) }
+          ]
+          | sort_by(.free_ram)
+          | reverse
+          | .[0] // empty
+          | "\(.node)\t\(.free_ram)"
+        '
+      )
+
+      if [ -z "$peer_info" ]; then
+        log_warn "Skipping reboot of $host ($self_node): no online cluster peer available to evacuate ''${#running_guests[@]} running guest(s)."
+        return 1
+      fi
+
+      IFS=$'\t' read -r peer_node peer_free_ram <<<"$peer_info"
+
+      if ! peer_ssh_host=$(resolve_proxmox_peer_ssh_host "$peer_node"); then
+        log_error "Cannot resolve SSH host for Proxmox peer '$peer_node' (tried 'pve-$peer_node' and '$peer_node'); aborting drain of $host."
+        return 1
+      fi
+
+      for guest_line in "''${running_guests[@]}"; do
+        IFS=$'\t' read -r _ _ _ guest_mem <<<"$guest_line"
+        total_guest_mem=$((total_guest_mem + guest_mem))
+      done
+
+      if [ "$peer_free_ram" -lt $((total_guest_mem + ram_buffer_bytes)) ]; then
+        log_error "Peer $peer_node lacks free RAM to absorb guests from $self_node (free: $((peer_free_ram / 1048576)) MiB, needed: $(((total_guest_mem + ram_buffer_bytes) / 1048576)) MiB); aborting reboot of $host."
+        return 1
+      fi
+
+      log_info "Draining ''${#running_guests[@]} running guest(s) from $host ($self_node) -> $peer_node ($peer_ssh_host)..."
+      for guest_line in "''${running_guests[@]}"; do
+        IFS=$'\t' read -r guest_type vmid guest_name _ <<<"$guest_line"
+        if ! migrate_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name" "$peer_node"; then
+          log_error "Failed to migrate $guest_type $vmid ($guest_name) off $host; aborting reboot."
+          return 1
+        fi
+        migrated_guests+=("$guest_type:$vmid:$guest_name")
+      done
+
+      if ! reboot_single_host "$host"; then
+        log_error "Failed to trigger reboot on drained host $host."
+        return 1
+      fi
+
+      if ! wait_for_proxmox_recovery "$host" "$pre_boot_id" "true"; then
+        log_warn "Evacuated guests remain running safely on $peer_node."
+        return 1
+      fi
+
+      log_info "Restoring ''${#migrated_guests[@]} guest(s) from $peer_node -> $self_node..."
+      for entry in "''${migrated_guests[@]}"; do
+        IFS=':' read -r guest_type vmid guest_name <<<"$entry"
+        if ! migrate_proxmox_guest "$peer_ssh_host" "$guest_type" "$vmid" "$guest_name" "$self_node"; then
+          log_warn "Failed to restore $guest_type $vmid ($guest_name) back to $self_node (still running on $peer_node)."
+          restore_failed=true
+        fi
+      done
+
+      if [ "$restore_failed" = true ]; then
+        return 1
+      fi
+
+      log_success "$host ($self_node): Rolling reboot and guest restoration complete."
+    }
+
+    reboot_hypervisors_rolling() {
+      local hypervisors=("$@")
+      local count="''${#hypervisors[@]}"
+      local idx
+      local host
+      local wait_when_empty
+
+      for idx in "''${!hypervisors[@]}"; do
+        host="''${hypervisors[$idx]}"
+        wait_when_empty="false"
+        if [ $((idx + 1)) -lt "$count" ]; then
+          wait_when_empty="true"
+        fi
+        if ! drain_and_reboot_proxmox_hypervisor "$host" "$wait_when_empty"; then
+          reboot_failed_hosts+=("$host")
+        fi
+      done
+    }
+
     reboot_hosts_ordered() {
       local host
       local guest_reboot_hosts=()
@@ -426,7 +658,7 @@ pkgs.writeShellApplication {
       fi
 
       if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
-        reboot_host_group "''${hypervisor_reboot_hosts[@]}"
+        reboot_hypervisors_rolling "''${hypervisor_reboot_hosts[@]}"
       fi
     }
 
@@ -522,7 +754,8 @@ pkgs.writeShellApplication {
       fi
 
       if [ "''${#pending_hypervisor_reboot_hosts[@]}" -gt 0 ]; then
-        log_warn "Skipping hypervisor reboot on: ''${pending_hypervisor_reboot_hosts[*]} (run 'update-homelab -r <hypervisor>' manually when ready)."
+        log_info "Hypervisors requiring rolling reboot: ''${pending_hypervisor_reboot_hosts[*]}"
+        reboot_hypervisors_rolling "''${pending_hypervisor_reboot_hosts[@]}"
       fi
 
       if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
