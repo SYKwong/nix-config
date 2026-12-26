@@ -1,15 +1,15 @@
 ---
 title: Gaming & Gamescope
-description: Fleet gaming stack, Proton-GE packaging, Nadare launcher, and Gamescope micro-compositor usage across form factors.
+description: Fleet gaming stack, Proton-GE packaging, and Gamescope micro-compositor usage across form factors.
 ---
 
-This guide covers the fleet-wide gaming architecture, Proton compatibility tool integration, the Nadare launcher build, and the usage of Valve's **Gamescope** micro-compositor across desktop and laptop form factors.
+This guide covers the fleet-wide gaming architecture, Proton compatibility tool integration, and the usage of Valve's **Gamescope** micro-compositor across desktop and laptop form factors.
 
 ---
 
 ## Gaming Stack Architecture
 
-NixOS gaming configurations are organized under `modules/gaming/` and imported across all hosts under a single `custom.gaming.enable` toggle (`true` by default). The shared foundation lives in [`modules/gaming/default.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/default.nix), with Steam isolated into [`modules/gaming/steam.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/steam.nix) and Nadare into [`modules/gaming/nadare.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/nadare.nix). To opt a host out of the gaming stack, add `custom.gaming.enable = false;` to its `config.nix`:
+NixOS gaming configurations are organized under `modules/gaming/` and imported across all hosts under a single `custom.gaming.enable` toggle (`true` by default). The shared foundation lives in [`modules/gaming/default.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/default.nix), with Steam isolated into [`modules/gaming/steam.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/steam.nix). To opt a host out of the gaming stack, add `custom.gaming.enable = false;` to its `config.nix`:
 
 ### Shared Foundation (`modules/gaming/default.nix`)
 
@@ -27,22 +27,8 @@ Gated on `custom.gaming.enable`:
 1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled (patched to bundle `icons/protontricks.svg` with `StartupWMClass=yad`).
 2. **Proton-GE (`extraCompatPackages`)**: Pre-bundles `proton-ge-bin` directly into Steam's compatibility dropdown without requiring manual GUI downloads.
 
-### Nadare Submodule (`modules/gaming/nadare.nix`)
-
-Gated on `custom.gaming.enable`:
-
-- [`modules/gaming/nadare.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/nadare.nix) builds and installs Nadare into `environment.systemPackages`.
-
----
-
-## Nadare Launcher
-
-[Nadare](https://github.com/frostlinuxdev/nadare) is built natively from source as a Python/Qt6 application in [`modules/gaming/nadare.nix`](https://gitlab.com/kylekwong/nix-config/-/blob/main/modules/gaming/nadare.nix), tracking `inputs.nadare` (`flake = false`).
-
-- **Automatic Dependency Resolution**: Parses PEP 508 entries from upstream `pyproject.toml` (base dependencies plus the `signin` `PyQt6-WebEngine` extra) directly into `nixpkgs` `python3Packages`, avoiding manual dependency lists while wrapping Qt6 via `qt6.wrapQtAppsHook` (defaulting to `QT_QPA_PLATFORM=xcb` for smoother `QtWidgets` scrolling, overridable via `QT_QPA_PLATFORM=wayland`).
-- **Wrapped Runtime Tools**: Exposes `umu-launcher`, `bubblewrap`, `_7zz`, `xdelta`, and `vulkan-tools` (with `util-linux` and `xdg-utils` appended as fallbacks) on the wrapper `PATH`.
-- **NixOS Wrapper & Default Entrypoint**: Relies on upstream NixOS path support for `vulkaninfo`, `/run/opengl-driver` Vulkan ICD manifests, and `/run/current-system/sw/bin/true`, while exposing `vulkan-loader` on `LD_LIBRARY_PATH` for `vkprobe.py` and patching `__main__.py` so invoking `nadare` with no arguments launches the GUI (`nadare --cli` runs the bare CLI).
-- **Verification**: After rebuilding (`nrs`), run `nadare doctor` to verify 32-bit Vulkan, `umu-run`, and Bubblewrap sandbox readiness on the host.
+> [!NOTE]
+> **Archived Submodule — Nadare Launcher:** The `nadare` launcher module (`modules/gaming/nadare.nix`) was removed from the active fleet as unused. To restore it in the future, recover the last revision from commit [`738ad03`](https://gitlab.com/kylekwong/nix-config/-/blob/738ad03b7103d404dba0a45f7749a4b984179cd7/modules/gaming/nadare.nix) (`git checkout 738ad03 -- modules/gaming/nadare.nix`), re-add the `nadare` (`flake = false`) input to `flake.nix`, and import `./nadare.nix` in `modules/gaming/default.nix`.
 
 ---
 

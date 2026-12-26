@@ -356,22 +356,6 @@
         "type": "github"
       }
     },
-    "nadare": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797690941,
-        "narHash": "sha256-Na4wCZNlyqAovj1GSTGkYlfHOPkeuqdQhWfV1SEFkW8=",
-        "owner": "frostlinuxdev",
-        "repo": "nadare",
-        "rev": "de0fbdb586aa4921898dfb424c6973b56adaeccb",
-        "type": "github"
-      },
-      "original": {
-        "owner": "frostlinuxdev",
-        "repo": "nadare",
-        "type": "github"
-      }
-    },
     "nixos-hardware": {
       "inputs": {
         "nixpkgs": [
@@ -498,15 +482,14 @@
         "home-manager": "home-manager",
         "hyprland-scroll-overview": "hyprland-scroll-overview",
         "lanzaboote": "lanzaboote",
-        "nadare": "nadare",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",
         "stylix": "stylix",
         "treefmt-nix": "treefmt-nix",
         "unifi-os-server": "unifi-os-server",
-        "zen-browser": "zen-browser",
-        "wallpapers": "wallpapers"
+        "wallpapers": "wallpapers",
+        "zen-browser": "zen-browser"
       }
     },
     "rust-overlay": {
@@ -716,6 +699,22 @@
         "type": "github"
       }
     },
+    "wallpapers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796371781,
+        "narHash": "sha256-kL5rZW7/ysjHiIl53I96BUJbLNlxDshx8v3V/Mms0Pc=",
+        "ref": "refs/heads/main",
+        "rev": "6dc56137707f38d2c1ea944ea34e99157fac6d0b",
+        "revCount": 15,
+        "type": "git",
+        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
+      }
+    },
     "zen-browser": {
       "inputs": {
         "home-manager": "home-manager_2",
@@ -735,22 +734,6 @@
         "owner": "0xc000022070",
         "repo": "zen-browser-flake",
         "type": "github"
-      }
-    },
-    "wallpapers": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796371781,
-        "narHash": "sha256-kL5rZW7/ysjHiIl53I96BUJbLNlxDshx8v3V/Mms0Pc=",
-        "ref": "refs/heads/main",
-        "rev": "6dc56137707f38d2c1ea944ea34e99157fac6d0b",
-        "revCount": 15,
-        "type": "git",
-        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
-      },
-      "original": {
-        "type": "git",
-        "url": "ssh://git@gitlab.com/kylekwong/private-wallpaper.git"
       }
     }
   },

@@ -9,7 +9,6 @@ This directory provisions system-level gaming infrastructure across the fleet, i
 ```text
 modules/gaming/
 ├── default.nix                 # Shared gaming stack & submodule entry point
-├── nadare.nix                  # Nadare launcher submodule (source build & runtime tools)
 ├── steam.nix                   # Steam, Protontricks, and Proton-GE submodule
 └── README.md                   # Gaming stack overview and reference
 ```
@@ -36,11 +35,8 @@ Gated on `custom.gaming.enable`:
 1. **Steam**: Installed via `programs.steam.enable = true` with local network game transfer firewall ports opened and Protontricks enabled (patched with `icons/protontricks.svg` and `StartupWMClass=yad`).
 2. **Proton-GE (`extraCompatPackages`)**: Pre-bundles `proton-ge-bin` directly into Steam's compatibility dropdown without requiring manual GUI downloads.
 
-### Nadare Submodule (`nadare.nix`)
-
-Gated on `custom.gaming.enable`:
-
-- [`nadare.nix`](./nadare.nix) builds Nadare natively from `inputs.nadare` (`flake = false`) with automatic `pyproject.toml` dependency resolution (including `PyQt6-WebEngine` sign-in support) and wraps it with `umu-launcher`, `bubblewrap`, `_7zz`, `xdelta`, and `vulkan-tools`.
+> [!NOTE]
+> The previously maintained Nadare launcher submodule was removed; see commit [`738ad03`](https://gitlab.com/kylekwong/nix-config/-/blob/738ad03b7103d404dba0a45f7749a4b984179cd7/modules/gaming/nadare.nix) (or [Gaming & Gamescope Documentation](https://nix.kyle-kwong.com/nix-config/gaming/)) if you ever need to restore it.
 
 ---
 
