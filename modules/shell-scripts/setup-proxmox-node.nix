@@ -294,6 +294,16 @@ pkgs.writeShellApplication {
       fi
     fi
 
+    node_name=$(hostname -s)
+    node_known_hosts="/etc/pve/nodes/$node_name/ssh_known_hosts"
+    if [ -d "/etc/pve/nodes/$node_name" ] && [ -f /etc/ssh/ssh_host_ecdsa_key.pub ]; then
+      ecdsa_host_key=$(awk '{print $1 " " $2}' /etc/ssh/ssh_host_ecdsa_key.pub)
+      if [ ! -f "$node_known_hosts" ] || ! grep -Fqx "$node_name $ecdsa_host_key" "$node_known_hosts"; then
+        printf '%s %s\n' "$node_name" "$ecdsa_host_key" > "$node_known_hosts"
+        echo "Synced $node_known_hosts with ECDSA P-384 host key."
+      fi
+    fi
+
     mkdir -p /etc/ssh/sshd_config.d
     cat > /etc/ssh/sshd_config.d/99-homelab-hardening.conf <<SSHD
     PasswordAuthentication no
