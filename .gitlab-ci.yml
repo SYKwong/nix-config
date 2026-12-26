@@ -17,7 +17,9 @@ stages:
 
 verify-flake:
   stage: test
-  image: nixos/nix:latest
+  timeout: 60 minutes
+  tags:
+    - nix
 
   rules:
     # Only for merge requests
@@ -35,12 +37,6 @@ verify-flake:
       when: manual
       allow_failure: true
 
-    # Skip if changes are made in treefmt/ (manual + allow_failure so GitLab creates a non-blocking MR pipeline)
-    - changes:
-        - "treefmt/*"
-      when: manual
-      allow_failure: true
-
     # Run only when nix files changed
     - changes:
         - "**/*.nix"
@@ -49,14 +45,6 @@ verify-flake:
     - when: manual
       allow_failure: true
 
-  cache:
-    key:
-      files:
-        - flake.lock
-    paths:
-      - .cache/nix
-    fallback_keys:
-      - nix-input-cache-default
   script:
     - nix fmt
     - |
@@ -82,31 +70,22 @@ verify-flake:
       done < flake.nix > flake.nix.tmp && mv flake.nix.tmp flake.nix
     - nix flake check --no-write-lock-file
     - |
-      SERVER_TARGETS=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
+      HOST_TARGETS=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
         builtins.concatStringsSep " " (
           map (name: ".#nixosConfigurations." + name + ".config.system.build.toplevel") (
-            builtins.sort builtins.lessThan (
-              builtins.filter (name: ((builtins.getAttr name hosts).role or "workstation") == "server") (builtins.attrNames hosts)
-            )
+            builtins.sort builtins.lessThan (builtins.attrNames hosts)
           )
         )
       ')
-      if [ -n "$SERVER_TARGETS" ]; then
-        echo "Building server host configurations: $SERVER_TARGETS"
-        nix build --no-link --no-write-lock-file $SERVER_TARGETS
+      if [ -n "$HOST_TARGETS" ]; then
+        echo "Building all fleet host configurations: $HOST_TARGETS"
+        nix build --no-link --no-write-lock-file --keep-going $HOST_TARGETS
       fi
 
 .update-flake-base:
   stage: maintenance
-  image: nixos/nix:latest
-  cache:
-    key:
-      files:
-        - flake.lock
-    paths:
-      - .cache/nix
-    fallback_keys:
-      - nix-input-cache-default
+  tags:
+    - nix
   before_script:
     - git config --global user.email "ci-bot@gitlab.com"
     - git config --global user.name "Nix Update Bot"

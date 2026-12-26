@@ -54,6 +54,8 @@ in
 
     nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 
+    fileSystems."/".autoResize = true;
+
     boot = {
       growPartition = true;
       initrd.availableKernelModules = [

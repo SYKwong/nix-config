@@ -18,4 +18,5 @@ in
   "apps-glance-services.age".publicKeys = appsServerKeys;
   "proxy-cloudflare.age".publicKeys = proxyServerKeys;
   "runner-gitlab.age".publicKeys = runnerServerKeys;
+  "runner-gitlab-nix.age".publicKeys = runnerServerKeys;
 }

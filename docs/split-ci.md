@@ -57,7 +57,7 @@ When GitHub Actions is down, pull requests are frozen in an unmergeable state. I
 
 GitLab CI jobs execute directly inside pristine, official OCI container images:
 
-- **`nixos/nix:latest`**: Runs `nix fmt` verification, `nix flake check` (evaluating all hosts and building `checks.x86_64-linux.shell-scripts` to run build-time ShellCheck on every custom script), batched `nix build` of all `role = "server"` NixOS host toplevels (laying the groundwork for CD on the self-hosted `home-runner` VM `50030` with persistent `/var/lib/gitlab-runner/cache:/cache`), and automated `flake.lock` update MRs in an unadulterated Nix environment.
+- **Native `nix-runner` (`shell` executor, `nix` tag on `VM 50030`):** Runs `nix fmt` verification, `nix flake check` (evaluating all hosts and building `checks.x86_64-linux.shell-scripts` for build-time ShellCheck), batched `nix build --keep-going` of all physical fleet NixOS host toplevels (`lib.hostInfo`, both workstations and servers — sharing `runner`'s persistent host `/nix/store` via `nix-daemon` with weekly `nix.gc` for fast incremental builds), and automated `flake.lock` update MRs.
 - **`alpine:latest` & `curlimages/curl:latest`**: Run lightweight weekly `stable-*` tag rotation and `notify-docs` webhook dispatches without pulling heavy VM toolchains.
 
 In contrast to cloud VM runners that execute multi-step setup scripts on shared host environments, GitLab CI spins up fresh container instances for each job. Combined with GitLab's `FF_USE_FASTZIP` caching (`.cache/nix` keyed on `flake.lock`), builds remain completely reproducible, isolated, and fast.
