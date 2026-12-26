@@ -65,6 +65,25 @@ verify-flake:
       if [ -n "$HOST_TARGETS" ]; then
         echo "Building all fleet host configurations:$HOST_TARGETS"
         nix build --no-link --no-write-lock-file --keep-going $HOST_TARGETS
+        if [ -r /run/gitlab-runner/attic-token ] && command -v attic >/dev/null 2>&1; then
+          BUILT_PATHS=""
+          for HOST in $HOST_NAMES; do
+            OUT_PATH=$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
+            if [ -n "$OUT_PATH" ] && [ -e "$OUT_PATH" ]; then
+              BUILT_PATHS="$BUILT_PATHS $OUT_PATH"
+            fi
+          done
+          if [ -n "$BUILT_PATHS" ]; then
+            ATTIC_CFG=$(mktemp -d)
+            if XDG_CONFIG_HOME="$ATTIC_CFG" attic login homelab https://cache.kyle-kwong.com "$(cat /run/gitlab-runner/attic-token)" >/dev/null 2>&1; then
+              echo "Pushing built closures to Attic binary cache (homelab)..."
+              XDG_CONFIG_HOME="$ATTIC_CFG" attic push homelab $BUILT_PATHS || echo "Warning: Attic cache push failed (continuing)."
+            else
+              echo "Warning: Attic login failed (continuing)."
+            fi
+            rm -rf "$ATTIC_CFG"
+          fi
+        fi
       fi
       if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ] && command -v dix >/dev/null 2>&1; then
         case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in

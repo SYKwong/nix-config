@@ -6,8 +6,9 @@
 }:
 
 let
-  installWallpaperKey = pkgs.writeShellScript "install-wallpaper-key" ''
+  installRunnerCredentials = pkgs.writeShellScript "install-runner-credentials" ''
     ${pkgs.coreutils}/bin/install -m 0400 "$CREDENTIALS_DIRECTORY/wallpaper-key" /run/gitlab-runner/wallpaper-key
+    ${pkgs.coreutils}/bin/install -m 0400 "$CREDENTIALS_DIRECTORY/attic-token" /run/gitlab-runner/attic-token
   '';
 in
 {
@@ -22,6 +23,10 @@ in
     };
     runner-wallpaper-key = {
       file = ../../../secrets/runner-wallpaper-key.age;
+      mode = "0400";
+    };
+    runner-attic-token = {
+      file = ../../../secrets/runner-attic-token.age;
       mode = "0400";
     };
   };
@@ -39,6 +44,7 @@ in
   };
 
   environment.systemPackages = [
+    pkgs.attic-client
     pkgs.dix
   ];
 
@@ -46,11 +52,21 @@ in
     "d /var/lib/gitlab-runner/cache 0755 root root -"
   ];
 
-  systemd.services.gitlab-runner.serviceConfig = {
-    LoadCredential = [ "wallpaper-key:${config.age.secrets.runner-wallpaper-key.path}" ];
-    RuntimeDirectory = [ "gitlab-runner" ];
-    RuntimeDirectoryMode = "0700";
-    ExecStartPre = lib.mkAfter [ "${installWallpaperKey}" ];
+  systemd.services.gitlab-runner = {
+    reloadIfChanged = lib.mkForce false;
+    restartTriggers = [
+      config.age.secrets.runner-wallpaper-key.file
+      config.age.secrets.runner-attic-token.file
+    ];
+    serviceConfig = {
+      LoadCredential = [
+        "wallpaper-key:${config.age.secrets.runner-wallpaper-key.path}"
+        "attic-token:${config.age.secrets.runner-attic-token.path}"
+      ];
+      RuntimeDirectory = [ "gitlab-runner" ];
+      RuntimeDirectoryMode = "0700";
+      ExecStartPre = lib.mkAfter [ "${installRunnerCredentials}" ];
+    };
   };
 
   services.gitlab-runner = {

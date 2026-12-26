@@ -1,6 +1,19 @@
-{ username, ... }:
+{
+  config,
+  lib,
+  username,
+  ...
+}:
 
 {
+  nix.settings = lib.mkIf (config.age.secrets ? attic-netrc) {
+    extra-substituters = [ "https://cache.kyle-kwong.com/homelab" ];
+    extra-trusted-public-keys = [ "homelab:DnN3wAKH4LlOQ4cfKvfDAKh7NdzGEJFxrOf5TbuaBXA=" ];
+    netrc-file = config.age.secrets.attic-netrc.path;
+    connect-timeout = 5;
+    fallback = true;
+  };
+
   programs = {
     nh = {
       enable = true;

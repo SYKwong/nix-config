@@ -24,6 +24,7 @@ secrets/
 | Secret File                | Decrypted Path                         | Scope & Purpose                                                                                                                 |
 | :------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
 | `atuin-credentials.age`    | `/run/agenix/atuin-credentials`        | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                        |
+| `attic-netrc.age`          | `/run/agenix/attic-netrc`              | Workstations (`modules/secrets/default.nix`, `0440` `root:users`) — Read-only Attic pull JWT (`cache.kyle-kwong.com/homelab`)   |
 | `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                         |
 | `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`)         |
 | `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens                 |
@@ -32,6 +33,7 @@ secrets/
 | `runner-gitlab.age`        | `/run/agenix/runner-gitlab`            | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — GitLab Runner token (`home-runner`, Docker executor)       |
 | `runner-gitlab-nix.age`    | `/run/agenix/runner-gitlab-nix`        | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Project-locked GitLab Runner token (`nix-runner`, `shell`) |
 | `runner-wallpaper-key.age` | `/run/agenix/runner-wallpaper-key`     | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Read-only SSH deploy key for `private-wallpaper`           |
+| `runner-attic-token.age`   | `/run/agenix/runner-attic-token`       | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Scoped Attic push+pull JWT for CI (`homelab` cache)        |
 
 ---
 

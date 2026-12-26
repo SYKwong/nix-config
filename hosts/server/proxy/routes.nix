@@ -119,5 +119,24 @@ in
         proxy_request_buffering off;
       '';
     };
+
+    "cache.kyle-kwong.com" = {
+      name = "Attic Nix Cache";
+      proxyPass = "http://${truenasAddress}:8086";
+      allowWan = true;
+      monitor = false;
+      extraConfig = ''
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        limit_except GET HEAD {
+          allow 192.168.50.30;
+          allow 192.168.1.0/24;
+          deny all;
+        }
+      '';
+    };
   };
 }

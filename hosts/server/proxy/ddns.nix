@@ -6,8 +6,10 @@
 }:
 
 let
-  zoneName = "kyle-kwong.com";
+  routes = import ./routes.nix;
+  zoneName = routes.domain;
   wildcardRecord = "*.${zoneName}";
+  wanDomains = builtins.attrNames (lib.filterAttrs (_: route: route.allowWan or false) routes.hosts);
   proxyLanAddress = lib.head (lib.splitString "/" config.custom.proxmoxVm.network.address);
 
   syncCloudflareLanWildcard = pkgs.writeShellApplication {
@@ -91,10 +93,7 @@ in
 {
   services.cloudflare-ddns = {
     enable = true;
-    domains = [
-      zoneName
-      "home.${zoneName}"
-    ];
+    domains = [ zoneName ] ++ wanDomains;
     proxied = "true";
     provider.ipv6 = "none";
     recordComment = "Managed by nix-config/proxy (WAN DDNS)";
