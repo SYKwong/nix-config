@@ -6,10 +6,10 @@ Shared NixOS guest profile automatically imported by `outputs.nix` for every hos
 
 ## Directory Map
 
-| File                           | Description                                                                                                                                                                                           |
-| :----------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`default.nix`](./default.nix) | VirtIO kernel modules, `systemd-networkd` (DHCP or static IPv4 via `custom.proxmoxVm.network`), serial console (`ttyS0`), `qemu-guest-agent`, `fstrim`, weekly Nix GC, and passwordless wheel `sudo`. |
-| [`disko.nix`](./disko.nix)     | Declarative GPT + `512M` FAT32 UEFI ESP (`/boot`) + `ext4` root (`/`) layout on `/dev/sda` (VirtIO-SCSI `scsi0`).                                                                                     |
+| File                           | Description                                                                                                                                                                                                                                                                                              |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`default.nix`](./default.nix) | VirtIO kernel modules, `systemd-networkd` (DHCP or static IPv4 via `custom.proxmoxVm.network`), serial console (`ttyS0`), `qemu-guest-agent`, `fstrim`, weekly Nix GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization, and nightly `04:00` + `15m` `nixos-pending-reboot.timer`. |
+| [`disko.nix`](./disko.nix)     | Declarative GPT + `512M` FAT32 UEFI ESP (`/boot`) + `ext4` root (`/`) layout on `/dev/sda` (VirtIO-SCSI `scsi0`).                                                                                                                                                                                        |
 
 ---
 

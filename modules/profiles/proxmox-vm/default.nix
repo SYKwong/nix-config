@@ -2,12 +2,41 @@
   config,
   lib,
   pkgs,
+  username,
   ...
 }:
 
 let
   networkCfg = config.custom.proxmoxVm.network;
   hasStaticAddress = networkCfg.address != null;
+  keys = import ../../../secrets/keys.nix;
+
+  checkPendingReboot = pkgs.writeShellApplication {
+    name = "check-pending-reboot";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+      pkgs.systemd
+    ];
+    text = ''
+      reboot_reasons=""
+      for boot_part in kernel initrd kernel-modules firmware; do
+        booted_path="/run/booted-system/$boot_part"
+        current_path="/run/current-system/$boot_part"
+        if [ -e "$booted_path" ] && [ -e "$current_path" ] && [ "$(readlink -f "$booted_path")" != "$(readlink -f "$current_path")" ]; then
+          reboot_reasons="''${reboot_reasons:+$reboot_reasons, }$boot_part"
+        fi
+      done
+      if [ -f /run/booted-system/kernel-params ] && [ -f /run/current-system/kernel-params ] && ! cmp -s /run/booted-system/kernel-params /run/current-system/kernel-params; then
+        reboot_reasons="''${reboot_reasons:+$reboot_reasons, }kernel-params"
+      fi
+
+      if [ -n "$reboot_reasons" ]; then
+        printf 'Pending reboot required (%s); rebooting now.\n' "$reboot_reasons"
+        exec systemctl reboot
+      fi
+    '';
+  };
 in
 {
   imports = [
@@ -97,6 +126,28 @@ in
     };
 
     security.sudo.wheelNeedsPassword = false;
+
+    users.users."${username}".openssh.authorizedKeys.keys = lib.optional (
+      (keys.ci.runnerDeployKey or null) != null
+    ) keys.ci.runnerDeployKey;
+
+    systemd.services.nixos-pending-reboot = {
+      description = "Reboot server VM when booted and current system kernel, initrd, modules, firmware, or params differ";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe checkPendingReboot;
+      };
+    };
+
+    systemd.timers.nixos-pending-reboot = {
+      description = "Overnight conditional reboot timer for server VMs";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "*-*-* 04:00:00";
+        RandomizedDelaySec = "15m";
+        Persistent = false;
+      };
+    };
 
     nix.gc = {
       automatic = true;

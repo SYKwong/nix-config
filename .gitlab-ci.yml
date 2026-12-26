@@ -12,6 +12,7 @@ variables:
 
 stages:
   - test
+  - deploy
   - maintenance
   - stable
 
@@ -105,6 +106,24 @@ verify-flake:
             ;;
         esac
       fi
+
+deploy-servers:
+  stage: deploy
+  timeout: 60 minutes
+  resource_group: deploy-servers
+  tags:
+    - nix
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - "**/*.nix"
+        - "flake.lock"
+        - "secrets/*.age"
+        - "hosts/**"
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+  script:
+    - cd-deploy-servers
 
 update-flake-mr:
   stage: maintenance

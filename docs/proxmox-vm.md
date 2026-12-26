@@ -32,7 +32,7 @@ Headless homelab servers (`apps`, `proxy`, `runner`, `ssh-jump`, `unifi`) run as
    };
    ```
 
-   Setting `role = "server"` automatically imports `modules/core/`, overlays, and `modules/profiles/proxmox-vm/` (VirtIO kernel modules, `systemd-networkd`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, and UEFI `ext4` Disko on `/dev/sda`).
+   Setting `role = "server"` automatically imports `modules/core/`, overlays, and `modules/profiles/proxmox-vm/` (VirtIO kernel modules, `systemd-networkd`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization for push CD, nightly `04:00` + `15m` `nixos-pending-reboot.timer`, and UEFI `ext4` Disko on `/dev/sda`).
 
 2. **Create `hosts/server/<name>/default.nix`:**
 
@@ -123,6 +123,8 @@ If provisioning manually in the Proxmox WebUI (then running `just provision-vm -
 
 ## 5. Day-2 Deployments & Fleet Maintenance
 
+- **Automated Push CD on `main` (`deploy-servers`):**
+  Pushes to `main` touching `**/*.nix`, `flake.lock`, `secrets/*.age`, or `hosts/**` trigger `deploy-servers` on `nix-runner`, which runs `cd-deploy-servers` to deploy outdated remote server VMs in parallel over SSH (and schedules detached self-activation for `runner` via `runner-self-switch` after 15s). Pending kernel/initrd/modules/firmware/params reboots are applied automatically by each VM's `nixos-pending-reboot.timer` (`04:00` daily with up to `15m` randomized delay).
 - **Deploy a single VM (or all server VMs):**
   ```bash
   just deploy apps        # Build locally & switch a single VM

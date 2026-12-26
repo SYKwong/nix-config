@@ -116,13 +116,17 @@ in
           hostname = "ci";
           username = "ci";
         }).environment.systemPackages;
+      cdDeployServers = import ./hosts/server/runner/cd-deploy-servers.nix {
+        inherit pkgs;
+        hostname = "runner";
+      };
     in
     {
       shell-scripts = pkgs.linkFarm "shell-scripts-check" (
         map (drv: {
           inherit (drv) name;
           path = drv;
-        }) shellScripts
+        }) (shellScripts ++ [ cdDeployServers ])
       );
     };
 

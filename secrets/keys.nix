@@ -50,4 +50,8 @@
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAIzlENVIyxcx1SYUtg8NlIEKISYjElG0KYxXKXgsPBs9ccUmQAEHpvuTHlRqHohJj4DKvMhkdtKjdY7o/G9YuJgGKve4vOvlY35Y7eu5LBjweVJPyY1QeWZuDmyRnUMBw==";
     pbs = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBFq71MuTZv7jEjak+Qcsp/1pQH1inplPyFbQAFwNM3iRiSmthzLVhW4Ky58T8o0g08N47QlB1PvhqYxV0B/RMOVUeKgKuuEjGpNMAi4tEUE7EllhIwxC/Wt9hEo65nx2jg==";
   };
+
+  ci = {
+    runnerDeployKey = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDahJhEDjoihfw4tc4p2L3DLNICCfk4OwhssVTj7+wcZ4CWjUfIAI7vHAsKNC9uWOLjcH3dk0YIdI9VYdPtxP259QC3p42ULZUsjZb9fdcsN16wvImZXbWTxqt/15gJy3A==";
+  };
 }

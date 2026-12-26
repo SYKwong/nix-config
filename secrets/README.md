@@ -21,19 +21,20 @@ secrets/
 
 ## Active Fleet Secrets
 
-| Secret File                | Decrypted Path                         | Scope & Purpose                                                                                                                 |
-| :------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
-| `atuin-credentials.age`    | `/run/agenix/atuin-credentials`        | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                        |
-| `attic-netrc.age`          | `/run/agenix/attic-netrc`              | Workstations (`modules/secrets/default.nix`, `0440` `root:users`) — Read-only Attic pull JWT (`cache.kyle-kwong.com/homelab`)   |
-| `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                         |
-| `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`)         |
-| `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens                 |
-| `apps-glance-services.age` | `/run/agenix/apps-glance-services.yml` | Host-specific (`hosts/apps/glance.nix`, `0400` `glance:glance`) — Encrypted Glance `services.yml` dashboard page layout         |
-| `proxy-cloudflare.age`     | `/run/agenix/proxy-cloudflare`         | Host-specific (`hosts/proxy/default.nix`, `0400` root-only) — Cloudflare API token env file for ACME, DDNS & LAN DNS            |
-| `runner-gitlab.age`        | `/run/agenix/runner-gitlab`            | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — GitLab Runner token (`home-runner`, Docker executor)       |
-| `runner-gitlab-nix.age`    | `/run/agenix/runner-gitlab-nix`        | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Project-locked GitLab Runner token (`nix-runner`, `shell`) |
-| `runner-wallpaper-key.age` | `/run/agenix/runner-wallpaper-key`     | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Read-only SSH deploy key for `private-wallpaper`           |
-| `runner-attic-token.age`   | `/run/agenix/runner-attic-token`       | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Scoped Attic push+pull JWT for CI (`homelab` cache)        |
+| Secret File                | Decrypted Path                         | Scope & Purpose                                                                                                                     |
+| :------------------------- | :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| `atuin-credentials.age`    | `/run/agenix/atuin-credentials`        | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                            |
+| `attic-netrc.age`          | `/run/agenix/attic-netrc`              | Workstations (`modules/secrets/default.nix`, `0440` `root:users`) — Read-only Attic pull JWT (`cache.kyle-kwong.com/homelab`)       |
+| `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                             |
+| `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`)             |
+| `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens                     |
+| `apps-glance-services.age` | `/run/agenix/apps-glance-services.yml` | Host-specific (`hosts/apps/glance.nix`, `0400` `glance:glance`) — Encrypted Glance `services.yml` dashboard page layout             |
+| `proxy-cloudflare.age`     | `/run/agenix/proxy-cloudflare`         | Host-specific (`hosts/proxy/default.nix`, `0400` root-only) — Cloudflare API token env file for ACME, DDNS & LAN DNS                |
+| `runner-gitlab.age`        | `/run/agenix/runner-gitlab`            | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — GitLab Runner token (`home-runner`, Docker executor)           |
+| `runner-gitlab-nix.age`    | `/run/agenix/runner-gitlab-nix`        | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Project-locked GitLab Runner token (`nix-runner`, `shell`)     |
+| `runner-wallpaper-key.age` | `/run/agenix/runner-wallpaper-key`     | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Read-only SSH deploy key for `private-wallpaper`               |
+| `runner-attic-token.age`   | `/run/agenix/runner-attic-token`       | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Scoped Attic push+pull JWT for CI (`homelab` cache)            |
+| `runner-deploy-key.age`    | `/run/agenix/runner-deploy-key`        | Host-specific (`hosts/server/runner/gitlab-runner.nix`, `0400` root-only) — ECDSA P-384 SSH deploy key for `deploy-servers` push CD |
 
 ---
 
@@ -46,6 +47,7 @@ Public keys are defined in [`keys.nix`](./keys.nix) as the single source of trut
 - **Agenix & Legacy SSH Fallback Keys (`keys.agenix.users` / `keys.agenix.systems`)**: Ed25519 user (`~/.ssh/id_ed25519.pub`) and workstation host (`/etc/ssh/ssh_host_ed25519_key.pub`) keys consumed by [`secrets.nix`](./secrets.nix) (`allKeys`) for interactive editing and boot-time workstation secret decryption (since `age` cannot encrypt to ECDSA keys), and temporarily retained as an SSH fallback in [`modules/core/ssh.nix`](../modules/core/ssh.nix) (authorized keys), [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) (`knownHosts`), and [`hosts/installer/default.nix`](../hosts/installer/default.nix) until migrated to `age1pq`.
 - **Agenix Server Host Keys (`keys.agenix.servers`)**: Ed25519 host keys (`/etc/ssh/ssh_host_ed25519_key.pub`) for NixOS server VMs that decrypt server-scoped secrets (`apps`, `proxy`, `runner`). Intentionally separated from `keys.agenix.systems` so `allKeys` never encrypts workstation secrets (`atuin-credentials.age`, `wireguard-fw16.age`, `ssh-jump-fw16.age`) to server VMs.
 - **External Host Keys (`keys.externalHosts`)**: Non-NixOS homelab infrastructure host keys (`proxmox`, `truenas`) imported into [`modules/profiles/workstation/ssh.nix`](../modules/profiles/workstation/ssh.nix) for workstation `programs.ssh.knownHosts` and SSH aliases only — intentionally excluded from [`secrets.nix`](./secrets.nix) (`allKeys`) so agenix secrets are never encrypted to external hosts.
+- **CI Deploy Key (`keys.ci.runnerDeployKey`)**: ECDSA P-384 SSH public key matching `secrets/runner-deploy-key.age`, authorized strictly on `role = "server"` NixOS VMs via [`modules/profiles/proxmox-vm/default.nix`](../modules/profiles/proxmox-vm/default.nix) for `deploy-servers` push CD (never on workstations or external hosts).
 
 Secrets in [`secrets.nix`](./secrets.nix) are encrypted to **both** `keys.agenix.users` and `keys.agenix.systems` so you can edit them comfortably as an unprivileged user while NixOS decrypts them at boot.
 

@@ -20,7 +20,8 @@ flowchart LR
     dev["Local Workstation<br/>(git push origin)"] --> gitlab["GitLab Repository<br/>(Canonical Source of Truth)"]
 
     subgraph gitlab_ci ["GitLab CI/CD (Merge Gatekeeper)"]
-        gitlab --> test["verify-flake<br/>(nixos/nix:latest container)"]
+        gitlab --> test["verify-flake<br/>(nix-runner shell executor)"]
+        gitlab --> deploy["deploy-servers<br/>(push CD on main)"]
         gitlab --> lock_bot["update-flake-mr<br/>(daily flake update bot)"]
         gitlab --> stable_tag["create-weekly-stable<br/>(tag rotation bot)"]
         gitlab --> notify_docs["notify-docs<br/>(repository_dispatch to nix-docs)"]
@@ -57,7 +58,7 @@ When GitHub Actions is down, pull requests are frozen in an unmergeable state. I
 
 GitLab CI jobs execute directly inside pristine, official OCI container images:
 
-- **Native `nix-runner` (`shell` executor, `nix` tag on `VM 50030`):** Runs `nix fmt` verification, `nix flake check` (evaluating all hosts and building `checks.x86_64-linux.shell-scripts` for build-time ShellCheck), batched `nix build --keep-going` of all physical fleet NixOS host toplevels (`lib.hostInfo`, both workstations and servers — sharing `runner`'s persistent host `/nix/store` via `nix-daemon` with weekly `nix.gc` for fast incremental builds), pushes built closures to the private Attic Nix binary cache (`https://cache.kyle-kwong.com/homelab`, skipping upstream `cache.nixos.org-1` paths automatically so workstations pull CI-built derivations directly), and runs automated `flake.lock` update MRs.
+- **Native `nix-runner` (`shell` executor, `nix` tag on `VM 50030`):** Runs `nix fmt` verification, `nix flake check` (evaluating all hosts and building `checks.x86_64-linux.shell-scripts` for build-time ShellCheck, including `cd-deploy-servers`), batched `nix build --keep-going` of all physical fleet NixOS host toplevels (`lib.hostInfo`, both workstations and servers — sharing `runner`'s persistent host `/nix/store` via `nix-daemon` with weekly `nix.gc` for fast incremental builds), pushes built closures to the private Attic Nix binary cache (`https://cache.kyle-kwong.com/homelab`, skipping upstream `cache.nixos.org-1` paths automatically so workstations pull CI-built derivations directly), runs automated `flake.lock` update MRs, and executes **`deploy-servers`** push CD on `main` pushes (`resource_group: deploy-servers`, running `cd-deploy-servers` to deploy remote `role = "server"` VMs in parallel over SSH with `/run/gitlab-runner/deploy-key`, staging and scheduling detached self-activation via `systemd-run --on-active=15s` unit `runner-self-switch` over SSH to `127.0.0.1` so `DynamicUser=true` never hits `NoNewPrivileges`, and deferring kernel/initrd/modules/firmware/params reboots to each server VM's nightly `04:00` + `15m` randomized `nixos-pending-reboot.timer`).
 - **`alpine:latest` & `curlimages/curl:latest`**: Run lightweight weekly `stable-*` tag rotation and `notify-docs` webhook dispatches without pulling heavy VM toolchains.
 
 In contrast to cloud VM runners that execute multi-step setup scripts on shared host environments, GitLab CI spins up fresh container instances for each job. Combined with GitLab's `FF_USE_FASTZIP` caching (`.cache/nix` keyed on `flake.lock`), builds remain completely reproducible, isolated, and fast.
@@ -128,15 +129,15 @@ The split architecture strictly contains operational blast radiuses:
 
 ## 3. Comparison Matrix: GitLab CI vs. GitHub Actions
 
-| Evaluation Vector              | GitLab CI (Fleet Validation & Merges)                             | GitHub Actions (Docs & Artifact Releases)                                                                                        |
-| :----------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- |
-| **Outage Impact on Merges**    | **Zero Impact**: Highly reliable runners; merges proceed normally | **Zero Impact**: Outages only delay wiki CDN updates or installer ISO releases; never blocks merges                              |
-| **Primary Responsibility**     | `nix flake check`, `nix fmt`, lock updates, release tags          | Building & publishing Astro Starlight wiki to Cloudflare (`SYKwong/nix-docs`) and releasing custom installer ISOs                |
-| **Execution Model**            | Native OCI containers (`nixos/nix`, `alpine`, `curlimages/curl`)  | Shared Ubuntu VM runners (`ubuntu-latest`)                                                                                       |
-| **Dependency Model**           | Standard shell scripts (`sh` / `bash`) inside container images    | Composite actions (`actions/checkout`, `cachix/install-nix-action`, `softprops/action-gh-release`, `cloudflare/wrangler-action`) |
-| **Action Churn**               | None (no external marketplace actions)                            | Periodic Node runtime upgrades & action bumps                                                                                    |
-| **Automated MR / PR Creation** | Native Git Push Options via `CI_JOB_TOKEN`                        | Requires Personal Access Token or GitHub App                                                                                     |
-| **State / Authority**          | Canonical source of truth (read/write)                            | Downstream mirror (strictly read-only)                                                                                           |
+| Evaluation Vector              | GitLab CI (Fleet Validation & Merges)                                              | GitHub Actions (Docs & Artifact Releases)                                                                                        |
+| :----------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- |
+| **Outage Impact on Merges**    | **Zero Impact**: Highly reliable runners; merges proceed normally                  | **Zero Impact**: Outages only delay wiki CDN updates or installer ISO releases; never blocks merges                              |
+| **Primary Responsibility**     | `nix flake check`, `nix fmt`, `deploy-servers` push CD, lock updates, release tags | Building & publishing Astro Starlight wiki to Cloudflare (`SYKwong/nix-docs`) and releasing custom installer ISOs                |
+| **Execution Model**            | Native OCI containers (`nixos/nix`, `alpine`, `curlimages/curl`)                   | Shared Ubuntu VM runners (`ubuntu-latest`)                                                                                       |
+| **Dependency Model**           | Standard shell scripts (`sh` / `bash`) inside container images                     | Composite actions (`actions/checkout`, `cachix/install-nix-action`, `softprops/action-gh-release`, `cloudflare/wrangler-action`) |
+| **Action Churn**               | None (no external marketplace actions)                                             | Periodic Node runtime upgrades & action bumps                                                                                    |
+| **Automated MR / PR Creation** | Native Git Push Options via `CI_JOB_TOKEN`                                         | Requires Personal Access Token or GitHub App                                                                                     |
+| **State / Authority**          | Canonical source of truth (read/write)                                             | Downstream mirror (strictly read-only)                                                                                           |
 
 ---
 

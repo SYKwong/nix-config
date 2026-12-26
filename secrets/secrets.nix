@@ -22,4 +22,5 @@ in
   "runner-gitlab-nix.age".publicKeys = runnerServerKeys;
   "runner-wallpaper-key.age".publicKeys = runnerServerKeys;
   "runner-attic-token.age".publicKeys = runnerServerKeys;
+  "runner-deploy-key.age".publicKeys = runnerServerKeys;
 }

@@ -33,7 +33,7 @@ nix-config/
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
 ├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, check, eval, build-iso, provision-vm, setup-pve-node, wallpaper, rekey, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
-├── .gitlab-ci.yml              # Primary GitLab CI pipeline (verify-flake, update bots, stable tags, notify-docs)
+├── .gitlab-ci.yml              # Primary GitLab CI/CD pipeline (verify-flake, deploy-servers, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
 │
 ├── hosts/                      # Host-specific hardware, partition, and service definitions
@@ -166,7 +166,7 @@ For every host defined in `hosts`, `outputs.nix` assembles `coreModules ++ roleM
 
 1. **Universal Core Modules (`coreModules`)**: Disko, Agenix, `./modules/core`, and `./overlays` — applied to every host (`workstation` and `server`).
 2. **Workstation Ecosystem Modules (`role = "workstation"`)**: Home Manager, Stylix, `./modules/profiles/workstation`, Gaming, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
-3. **Server VM Modules (`role = "server"`)**: `./modules/profiles/proxmox-vm` (shared VirtIO hardware config, `systemd-networkd` DHCP or optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, and UEFI `ext4` Disko layout).
+3. **Server VM Modules (`role = "server"`)**: `./modules/profiles/proxmox-vm` (shared VirtIO hardware config, `systemd-networkd` DHCP or optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization, nightly `04:00` + `15m` `nixos-pending-reboot.timer`, and UEFI `ext4` Disko layout).
 4. **Home Manager (`modules/home-manager/default.nix`)**: On workstations, binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
 5. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
 
