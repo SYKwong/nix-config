@@ -31,6 +31,7 @@ secrets/
 | `proxy-cloudflare.age`     | `/run/agenix/proxy-cloudflare`         | Host-specific (`hosts/proxy/default.nix`, `0400` root-only) — Cloudflare API token env file for ACME, DDNS & LAN DNS            |
 | `runner-gitlab.age`        | `/run/agenix/runner-gitlab`            | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — GitLab Runner token (`home-runner`, Docker executor)       |
 | `runner-gitlab-nix.age`    | `/run/agenix/runner-gitlab-nix`        | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Project-locked GitLab Runner token (`nix-runner`, `shell`) |
+| `runner-wallpaper-key.age` | `/run/agenix/runner-wallpaper-key`     | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Read-only SSH deploy key for `private-wallpaper`           |
 
 ---
 

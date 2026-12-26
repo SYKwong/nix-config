@@ -19,4 +19,5 @@ in
   "proxy-cloudflare.age".publicKeys = proxyServerKeys;
   "runner-gitlab.age".publicKeys = runnerServerKeys;
   "runner-gitlab-nix.age".publicKeys = runnerServerKeys;
+  "runner-wallpaper-key.age".publicKeys = runnerServerKeys;
 }

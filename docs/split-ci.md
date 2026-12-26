@@ -62,7 +62,7 @@ GitLab CI jobs execute directly inside pristine, official OCI container images:
 
 In contrast to cloud VM runners that execute multi-step setup scripts on shared host environments, GitLab CI spins up fresh container instances for each job. Combined with GitLab's `FF_USE_FASTZIP` caching (`.cache/nix` keyed on `flake.lock`), builds remain completely reproducible, isolated, and fast.
 
-Private flake inputs (such as private wallpapers) enclosed within `# BEGIN_PRIVATE_WALLPAPERS` and `# END_PRIVATE_WALLPAPERS` block markers are temporarily commented out prior to running `nix flake check` and `build-iso.yml`. This mirrors `install-nixos` bootstrap behavior, allowing unauthenticated CI runners to validate formatting, NixOS system closures, and installer images without requiring ambient SSH keys or deploy tokens.
+Private flake inputs (such as `wallpapers`, enclosed within `# BEGIN_PRIVATE_WALLPAPERS` and `# END_PRIVATE_WALLPAPERS` block markers) are fetched natively on the self-hosted `nix-runner` using a read-only SSH deploy key (`secrets/runner-wallpaper-key.age` loaded via systemd `LoadCredential`), so `verify-flake` and `update-flake-mr` validate and update the exact same `wallpapers` closure as local workstations. The block markers are retained in `flake.nix` so unauthenticated GitHub Actions (`build-iso.yml`), `install-nixos`, and public forks can still strip the private input cleanly.
 
 ### C. Eliminating GitHub Actions Supply-Chain & Deprecation Churn
 
