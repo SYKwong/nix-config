@@ -1,7 +1,5 @@
 {
   hostname,
-  lib,
-  osConfig,
   ...
 }:
 
@@ -15,8 +13,5 @@
     home-vpn-on = "sudo systemctl start wg-quick-wg-home";
     home-vpn-off = "sudo systemctl stop wg-quick-wg-home";
     home-vpn-status = "sudo wg show wg-home";
-  }
-  // lib.optionalAttrs osConfig.custom.systemd-services.flake-update-verifier.enable {
-    nverify = "flake-update-verifier --force";
   };
 }

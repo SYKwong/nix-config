@@ -185,7 +185,7 @@ flowchart LR
     dev["Local Development<br/>(git push)"] --> gitlab["GitLab Repository<br/>(Primary Source of Truth)"]
     subgraph gitlab_ci ["GitLab CI Pipeline"]
         gitlab --> test["verify-flake<br/>(nix fmt & flake check)"]
-        gitlab --> lock_bot["update-flake-mr / update-flake-weekly-mr<br/>(automated lock updates)"]
+        gitlab --> lock_bot["update-flake-mr<br/>(daily automated lock updates)"]
         gitlab --> stable["create-weekly-stable<br/>(weekly rollback tags)"]
         gitlab -- "docs/** on main" --> dispatch["notify-docs<br/>(dispatch to SYKwong/nix-docs)"]
     end

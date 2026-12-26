@@ -1,8 +1,6 @@
 _:
 
 {
-  custom.systemd-services.flake-update-verifier.enable = true;
-
   boot.extraModprobeConfig = ''
     options snd_hda_intel power_save=0 power_save_controller=N
   '';

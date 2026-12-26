@@ -21,7 +21,7 @@ flowchart LR
 
     subgraph gitlab_ci ["GitLab CI/CD (Merge Gatekeeper)"]
         gitlab --> test["verify-flake<br/>(nixos/nix:latest container)"]
-        gitlab --> lock_bot["update-flake-mr / update-flake-weekly-mr<br/>(scheduled flake update bots)"]
+        gitlab --> lock_bot["update-flake-mr<br/>(daily flake update bot)"]
         gitlab --> stable_tag["create-weekly-stable<br/>(tag rotation bot)"]
         gitlab --> notify_docs["notify-docs<br/>(repository_dispatch to nix-docs)"]
     end
@@ -91,6 +91,7 @@ git push -f origin "$BRANCH_NAME" \
   -o merge_request.target="$CI_DEFAULT_BRANCH" \
   -o merge_request.title="chore(flake): update flake.lock ($(date +%Y-%m-%d))" \
   -o merge_request.description="The following flake inputs were updated:\n$SUMMARY" \
+  -o merge_request.auto_merge \
   -o merge_request.remove_source_branch \
   -o merge_request.label="dependencies" \
   -o merge_request.assignee_id="$GITLAB_USER_ID" \
@@ -101,7 +102,7 @@ Using pure `git push` options:
 
 - No personal access token is stored or exposed in CI environment variables.
 - The pipeline authenticates using GitLab's short-lived, job-scoped `CI_JOB_TOKEN`.
-- The Merge Request is created by `update-flake-mr` (daily `nixpkgs`-gated schedule via `RUN_FLAKE_UPDATE=true`) or `update-flake-weekly-mr` (Sunday ungated schedule via `RUN_WEEKLY_FLAKE_UPDATE=true` so non-`nixpkgs` flakes stay current during pre-release freezes) with the exact `nix flake update` summary and assigned to the repository owner. Automatic rebasing onto `main`, full system closure build verification, deduplicated common and per-device `dix` package diff summaries in the MR description, failure reporting (`build-error` label and log comment), and automatic merge are handled safely by `flake-update-verifier` on the local desktop workstation (`mini-pc-k8`) during off-peak hours (or interactively via `nverify` / `just verify`), ensuring broken upstream `nixpkgs` revisions never touch `main`. Similarly, `update-wallpaper` (`nwall`) utilizes native push options (`-o merge_request.create`, `-o merge_request.auto_merge`) to submit auto-merging lockfile bumps that bypass CI execution (`when: manual` + `allow_failure: true` rule in `.gitlab-ci.yml`) because they are verified locally via `nrs`.
+- The Merge Request is created by the daily `update-flake-mr` schedule (`RUN_FLAKE_UPDATE=true`) running a full `nix flake update` with `-o merge_request.auto_merge` and assigned to the repository owner. GitLab automatically triggers `verify-flake` on the self-hosted `nix-runner` (building all fleet NixOS host closures + `shell-scripts` ShellCheck and logging per-host `dix` closure diffs), squash-merging automatically when all hosts build cleanly and blocking merge if upstream `nixpkgs` introduces a breakage. Similarly, `update-wallpaper` (`nwall`) utilizes native push options (`-o merge_request.create`, `-o merge_request.auto_merge`) to submit auto-merging lockfile bumps that bypass CI execution (`/^wallpaper-update-/` rule in `.gitlab-ci.yml`) because they are already verified live locally via `nrs`.
 - Tag rotation (`create-weekly-stable`) tags the commit and keeps the 12 most recent `stable-YYYY-MM-DD` tags (pruning older tags by count) using native git commands in an Alpine container.
 - Docs dispatch (`notify-docs`) triggers a `repository_dispatch` (`docs-updated`) on `SYKwong/nix-docs` when `docs/**` changes on `main` (requires the masked `GITHUB_DOCS_TOKEN` CI/CD variable). `SYKwong/nix-docs` also runs a scheduled fallback watcher that pulls the latest `docs/` from `nix-config` (`main`), commits any synced changes into its own repository, and deploys to Cloudflare (`cloudflare/wrangler-action`).
 

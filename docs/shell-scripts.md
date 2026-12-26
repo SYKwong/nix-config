@@ -64,7 +64,7 @@ The `update-wallpaper` pipeline automates the end-to-end synchronization of priv
      -o merge_request.remove_source_branch \
      -o merge_request.squash
    ```
-5. **CI Gate Optimization**: GitLab CI (`.gitlab-ci.yml`) matches source branches against `/^[a-z0-9-]+-update-/` (such as `wallpaper-update-*` and `flake-update-*`) and sets `verify-flake` to `when: manual` with `allow_failure: true`, keeping a non-blocking MR pipeline so GitLab can immediately auto-merge locally verified updates.
+5. **CI Gate Optimization**: GitLab CI (`.gitlab-ci.yml`) matches source branches against `/^wallpaper-update-/` and sets `verify-flake` to `when: manual` with `allow_failure: true`, keeping a non-blocking MR pipeline so GitLab can immediately auto-merge locally verified wallpaper updates.
 6. **State Restoration & Auto-Merge Sync**: Checks out the user's starting Git branch, polls `origin` up to 60 seconds for GitLab auto-merge to land on `origin/main`, fast-forwards local `main` (via `pull --ff-only` when on `main`, or fast-forward `update-ref` when on another branch), deletes the temporary `wallpaper-update-*` branch, and refreshes Noctalia's `git_sync` indicator.
 
 ### Wallpaper Repository Path Priority

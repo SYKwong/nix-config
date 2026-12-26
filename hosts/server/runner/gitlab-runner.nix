@@ -14,6 +14,10 @@
 
   programs.git.enable = true;
 
+  environment.systemPackages = [
+    pkgs.dix
+  ];
+
   systemd.tmpfiles.rules = [
     "d /var/lib/gitlab-runner/cache 0755 root root -"
   ];

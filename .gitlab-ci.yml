@@ -26,9 +26,9 @@ verify-flake:
     - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
       when: never
 
-    # Skip automated update MRs (verified locally: flake-update-*, wallpaper-update-*, etc.)
+    # Skip wallpaper update MRs (already verified live locally via `nrs` in update-wallpaper).
     # Keep as manual + allow_failure so GitLab still creates a non-blocking MR pipeline.
-    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^[a-z0-9-]+-update-/'
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^wallpaper-update-/'
       when: manual
       allow_failure: true
 
@@ -70,22 +70,58 @@ verify-flake:
       done < flake.nix > flake.nix.tmp && mv flake.nix.tmp flake.nix
     - nix flake check --no-write-lock-file
     - |
-      HOST_TARGETS=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
-        builtins.concatStringsSep " " (
-          map (name: ".#nixosConfigurations." + name + ".config.system.build.toplevel") (
-            builtins.sort builtins.lessThan (builtins.attrNames hosts)
-          )
-        )
+      HOST_NAMES=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
+        builtins.concatStringsSep " " (builtins.sort builtins.lessThan (builtins.attrNames hosts))
       ')
+      HOST_TARGETS=""
+      for HOST in $HOST_NAMES; do
+        HOST_TARGETS="$HOST_TARGETS .#nixosConfigurations.$HOST.config.system.build.toplevel"
+      done
       if [ -n "$HOST_TARGETS" ]; then
-        echo "Building all fleet host configurations: $HOST_TARGETS"
+        echo "Building all fleet host configurations:$HOST_TARGETS"
         nix build --no-link --no-write-lock-file --keep-going $HOST_TARGETS
       fi
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ] && command -v dix >/dev/null 2>&1; then
+        case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in
+          flake-update-*)
+            git fetch --depth 1 origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1 || true
+            BASE_DIR=$(mktemp -d)
+            if git worktree add --detach "$BASE_DIR" "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1; then
+              in_block=0
+              while IFS= read -r line; do
+                case "$line" in
+                  *"# BEGIN_PRIVATE_WALLPAPERS"*) in_block=1 ;;
+                esac
+                if [ "$in_block" -eq 1 ]; then
+                  echo "# $line"
+                else
+                  echo "$line"
+                fi
+                case "$line" in
+                  *"# END_PRIVATE_WALLPAPERS"*) in_block=0 ;;
+                esac
+              done < "$BASE_DIR/flake.nix" > "$BASE_DIR/flake.nix.tmp" && mv "$BASE_DIR/flake.nix.tmp" "$BASE_DIR/flake.nix"
+              for HOST in $HOST_NAMES; do
+                OLD_PATH=$(nix eval --no-write-lock-file --raw "$BASE_DIR#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
+                NEW_PATH=$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
+                if [ -n "$OLD_PATH" ] && [ -e "$OLD_PATH" ] && [ -n "$NEW_PATH" ] && [ -e "$NEW_PATH" ]; then
+                  echo "=== Package diff: $HOST ==="
+                  dix diff "$OLD_PATH" "$NEW_PATH" || true
+                fi
+              done
+              git worktree remove --force "$BASE_DIR" >/dev/null 2>&1 || true
+            fi
+            rm -rf "$BASE_DIR"
+            ;;
+        esac
+      fi
 
-.update-flake-base:
+update-flake-mr:
   stage: maintenance
   tags:
     - nix
+  rules:
+    - if: $RUN_FLAKE_UPDATE == "true"
   before_script:
     - git config --global user.email "ci-bot@gitlab.com"
     - git config --global user.name "Nix Update Bot"
@@ -94,38 +130,7 @@ verify-flake:
     - |
       : > update_summary.txt
 
-      # 1. When gated on nixpkgs, update nixpkgs first and short-circuit if unchanged or already in an open MR
-      if [ "$GATE_ON_NIXPKGS" = "true" ]; then
-        nix flake update nixpkgs 2>> update_summary.txt
-
-        if ! grep -q "Updated input 'nixpkgs'" update_summary.txt; then
-          echo "nixpkgs has not updated. Skipping full flake update and MR creation."
-          exit 0
-        fi
-
-        git ls-remote --heads origin 'refs/heads/flake-update-*' > remote_heads.txt
-        if [ -s remote_heads.txt ]; then
-          NEW_NIXPKGS_REV=$(nix eval --impure --raw --expr 'let l = (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes.nixpkgs.locked or {}; in l.rev or l.narHash or ""')
-          while read -r _ REF; do
-            [ -z "$REF" ] && continue
-            REMOTE_BRANCH="${REF#refs/heads/}"
-            echo "Checking existing flake update branch: $REMOTE_BRANCH"
-            git fetch --depth 1 origin "$REF":refs/remotes/origin/"$REMOTE_BRANCH" >/dev/null 2>&1 || true
-            if git show "origin/$REMOTE_BRANCH:flake.lock" > remote_flake.lock 2>/dev/null; then
-              REMOTE_NIXPKGS_REV=$(nix eval --impure --raw --expr 'let l = (builtins.fromJSON (builtins.readFile ./remote_flake.lock)).nodes.nixpkgs.locked or {}; in l.rev or l.narHash or ""' 2>/dev/null || true)
-              rm -f remote_flake.lock
-              if [ -n "$NEW_NIXPKGS_REV" ] && [ "$NEW_NIXPKGS_REV" = "$REMOTE_NIXPKGS_REV" ]; then
-                echo "Existing open branch '$REMOTE_BRANCH' already has nixpkgs revision $NEW_NIXPKGS_REV. Skipping full flake update and MR creation."
-                rm -f remote_heads.txt
-                exit 0
-              fi
-            fi
-          done < remote_heads.txt
-        fi
-        rm -f remote_heads.txt
-      fi
-
-      # 2. Temporarily comment private inputs so nix flake update does not fail on private SSH inputs
+      # 1. Temporarily comment private inputs so nix flake update does not fail on private SSH inputs
       cp flake.lock flake.lock.orig
       in_block=0
       while IFS= read -r line; do
@@ -142,10 +147,10 @@ verify-flake:
         esac
       done < flake.nix > flake.nix.tmp && mv flake.nix.tmp flake.nix
 
-      # 3. Update remaining public inputs and append to summary
+      # 2. Update all public inputs and capture summary
       nix flake update 2>> update_summary.txt
 
-      # 4. Restore private wallpapers input in flake.nix and preserve locked node in flake.lock
+      # 3. Restore private wallpapers input in flake.nix and preserve locked node in flake.lock
       git checkout flake.nix
       if ! grep -q "Updated input '" update_summary.txt; then
         echo "No public flake inputs have updated. Skipping MR creation."
@@ -155,30 +160,28 @@ verify-flake:
       nix run nixpkgs#jq -- -s ".[0].nodes.wallpapers = .[1].nodes.wallpapers | .[0].nodes.root.inputs.wallpapers = \"wallpapers\" | .[0]" flake.lock flake.lock.orig > flake.lock.tmp && mv flake.lock.tmp flake.lock
       rm -f flake.lock.orig
 
-      # 5. For ungated full updates, short-circuit if an open flake-update branch already has identical public inputs
-      if [ "$GATE_ON_NIXPKGS" != "true" ]; then
-        git ls-remote --heads origin 'refs/heads/flake-update-*' > remote_heads.txt
-        if [ -s remote_heads.txt ]; then
-          while read -r _ REF; do
-            [ -z "$REF" ] && continue
-            REMOTE_BRANCH="${REF#refs/heads/}"
-            echo "Checking existing flake update branch: $REMOTE_BRANCH"
-            git fetch --depth 1 origin "$REF":refs/remotes/origin/"$REMOTE_BRANCH" >/dev/null 2>&1 || true
-            if git show "origin/$REMOTE_BRANCH:flake.lock" > remote_flake.lock 2>/dev/null; then
-              SAME_LOCK=$(nix eval --impure --raw --expr 'let a = builtins.removeAttrs (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes [ "wallpapers" ]; b = builtins.removeAttrs (builtins.fromJSON (builtins.readFile ./remote_flake.lock)).nodes [ "wallpapers" ]; in if a == b then "1" else "0"' 2>/dev/null || echo "0")
-              rm -f remote_flake.lock
-              if [ "$SAME_LOCK" = "1" ]; then
-                echo "Existing open branch '$REMOTE_BRANCH' already has the same public flake inputs. Skipping MR creation."
-                rm -f remote_heads.txt
-                exit 0
-              fi
+      # 4. Short-circuit if an open flake-update branch already has identical public inputs
+      git ls-remote --heads origin 'refs/heads/flake-update-*' > remote_heads.txt
+      if [ -s remote_heads.txt ]; then
+        while read -r _ REF; do
+          [ -z "$REF" ] && continue
+          REMOTE_BRANCH="${REF#refs/heads/}"
+          echo "Checking existing flake update branch: $REMOTE_BRANCH"
+          git fetch --depth 1 origin "$REF":refs/remotes/origin/"$REMOTE_BRANCH" >/dev/null 2>&1 || true
+          if git show "origin/$REMOTE_BRANCH:flake.lock" > remote_flake.lock 2>/dev/null; then
+            SAME_LOCK=$(nix eval --impure --raw --expr 'let a = builtins.removeAttrs (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes [ "wallpapers" ]; b = builtins.removeAttrs (builtins.fromJSON (builtins.readFile ./remote_flake.lock)).nodes [ "wallpapers" ]; in if a == b then "1" else "0"' 2>/dev/null || echo "0")
+            rm -f remote_flake.lock
+            if [ "$SAME_LOCK" = "1" ]; then
+              echo "Existing open branch '$REMOTE_BRANCH' already has the same public flake inputs. Skipping MR creation."
+              rm -f remote_heads.txt
+              exit 0
             fi
-          done < remote_heads.txt
-        fi
-        rm -f remote_heads.txt
+          fi
+        done < remote_heads.txt
       fi
+      rm -f remote_heads.txt
 
-      # 6. Create branch and commit
+      # 5. Create branch and commit
       BRANCH_NAME="flake-update-$(date +%Y-%m-%d)"
       git checkout -b "$BRANCH_NAME"
       RAW_LINES=$(grep '•' update_summary.txt | grep -v "Removed input 'wallpapers'")
@@ -189,7 +192,7 @@ verify-flake:
       git add flake.lock
       git commit -m "chore(flake): update flake.lock"
 
-      # 7. Clean up any stale flake-update branches on remote (closes superseded MRs)
+      # 6. Clean up any stale flake-update branches on remote (closes superseded MRs)
       git ls-remote --heads origin 'refs/heads/flake-update-*' | while read -r _ REF; do
         REMOTE_BRANCH="${REF#refs/heads/}"
         if [ -n "$REMOTE_BRANCH" ] && [ "$REMOTE_BRANCH" != "$BRANCH_NAME" ]; then
@@ -198,30 +201,17 @@ verify-flake:
         fi
       done
 
-      # 8. Push with MR creation options
+      # 7. Push with MR creation and auto-merge (gated on verify-flake)
       git push -f origin "$BRANCH_NAME" \
         -o merge_request.create \
         -o merge_request.target="$CI_DEFAULT_BRANCH" \
         -o merge_request.title="chore(flake): update flake.lock ($(date +%Y-%m-%d))" \
         -o merge_request.description="The following flake inputs were updated:\n$SUMMARY" \
+        -o merge_request.auto_merge \
         -o merge_request.remove_source_branch \
         -o merge_request.label="dependencies" \
         -o merge_request.assignee_id="$GITLAB_USER_ID" \
         -o merge_request.squash=true
-
-update-flake-mr:
-  extends: .update-flake-base
-  variables:
-    GATE_ON_NIXPKGS: "true"
-  rules:
-    - if: $RUN_FLAKE_UPDATE == "true"
-
-update-flake-weekly-mr:
-  extends: .update-flake-base
-  variables:
-    GATE_ON_NIXPKGS: "false"
-  rules:
-    - if: $RUN_WEEKLY_FLAKE_UPDATE == "true"
 
 create-weekly-stable:
   stage: stable

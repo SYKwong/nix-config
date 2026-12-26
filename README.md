@@ -100,13 +100,9 @@ just sync                             # Sync all enabled repositories
 just sync dev-notes                   # Sync a single repository
 just sync -p dev-notes                # Fast-forward pull only (-p / --pull-only)
 
-# Run overnight flake update verifier on demand (`nverify`)
-just verify
-
 # Inspect background systemd timers and logs
-just timers                           # List git-auto-sync & flake-update-verifier timers
+just timers                           # List git-auto-sync timers
 just logs                             # Recent logs for git-auto-sync-* (50 lines)
-just logs flake-update-verifier.service
 
 # Stage, commit with Conventional Commits, and push
 git lazy "<commit message>"

@@ -82,13 +82,9 @@ just sync --list
 just sync
 just sync -p dev-notes
 
-# Force-run flake-update-verifier on demand (`nverify`)
-just verify
-
 # Inspect user systemd timers and logs
 just timers
 just logs
-just logs flake-update-verifier.service
 ```
 
 ---
