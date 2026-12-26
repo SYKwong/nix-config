@@ -477,6 +477,20 @@ pkgs.writeShellApplication {
       return 1
     }
 
+    shutdown_proxmox_guest() {
+      local host="$1"
+      local guest_type="$2"
+      local vmid="$3"
+      local guest_name="$4"
+
+      log_info "Shutting down non-migratable $guest_type $vmid ($guest_name) on $host..."
+      if [ "$guest_type" = "qemu" ]; then
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" "qm shutdown $vmid --timeout 120"
+      else
+        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" "pct shutdown $vmid --timeout 120"
+      fi
+    }
+
     drain_and_reboot_proxmox_hypervisor() {
       local host="$1"
       local wait_when_empty="$2"
@@ -487,11 +501,14 @@ pkgs.writeShellApplication {
       local has_cluster=""
       local quorate=""
       local running_guests=()
+      local migratable_guests=()
+      local shutdown_only_guests=()
       local guest_line=""
       local guest_type=""
       local vmid=""
       local guest_name=""
       local guest_mem=0
+      local guest_tags=""
       local total_guest_mem=0
       local peer_info=""
       local peer_node=""
@@ -530,12 +547,31 @@ pkgs.writeShellApplication {
         printf '%s' "$resources_json" | jq -r --arg self "$self_node" '
           .[]
           | select((.type == "qemu" or .type == "lxc") and .node == $self and .status == "running")
-          | "\(.type)\t\(.vmid)\t\(.name // .vmid)\t\(.mem // 0)"
+          | "\(.type)\t\(.vmid)\t\(.name // .vmid)\t\(.mem // 0)\t\(.tags // "")"
         '
       )
 
-      if [ "''${#running_guests[@]}" -eq 0 ]; then
-        log_info "$host ($self_node): No running guests to drain; rebooting directly."
+      for guest_line in "''${running_guests[@]}"; do
+        IFS=$'\t' read -r guest_type vmid guest_name guest_mem guest_tags <<<"$guest_line"
+        case ";$guest_tags;" in
+          *";no-migrate;"*) shutdown_only_guests+=("$guest_line") ;;
+          *) migratable_guests+=("$guest_line") ;;
+        esac
+      done
+
+      if [ "''${#migratable_guests[@]}" -eq 0 ]; then
+        if [ "''${#shutdown_only_guests[@]}" -eq 0 ]; then
+          log_info "$host ($self_node): No running guests to drain; rebooting directly."
+        else
+          log_info "$host ($self_node): Only no-migrate guest(s) running; shutting down cleanly before reboot."
+          for guest_line in "''${shutdown_only_guests[@]}"; do
+            IFS=$'\t' read -r guest_type vmid guest_name _ _ <<<"$guest_line"
+            if ! shutdown_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name"; then
+              log_error "Failed to shut down $guest_type $vmid ($guest_name) on $host; aborting reboot."
+              return 1
+            fi
+          done
+        fi
         if ! reboot_single_host "$host"; then
           return 1
         fi
@@ -546,7 +582,7 @@ pkgs.writeShellApplication {
       fi
 
       if [ "$has_cluster" != "true" ] || [ "$quorate" != "1" ]; then
-        log_warn "Skipping reboot of $host ($self_node): ''${#running_guests[@]} running guest(s) present and cluster is not quorate."
+        log_warn "Skipping reboot of $host ($self_node): ''${#migratable_guests[@]} migratable guest(s) present and cluster is not quorate."
         return 1
       fi
 
@@ -565,7 +601,7 @@ pkgs.writeShellApplication {
       )
 
       if [ -z "$peer_info" ]; then
-        log_warn "Skipping reboot of $host ($self_node): no online cluster peer available to evacuate ''${#running_guests[@]} running guest(s)."
+        log_warn "Skipping reboot of $host ($self_node): no online cluster peer available to evacuate ''${#migratable_guests[@]} running guest(s)."
         return 1
       fi
 
@@ -576,8 +612,8 @@ pkgs.writeShellApplication {
         return 1
       fi
 
-      for guest_line in "''${running_guests[@]}"; do
-        IFS=$'\t' read -r _ _ _ guest_mem <<<"$guest_line"
+      for guest_line in "''${migratable_guests[@]}"; do
+        IFS=$'\t' read -r _ _ _ guest_mem _ <<<"$guest_line"
         total_guest_mem=$((total_guest_mem + guest_mem))
       done
 
@@ -586,14 +622,22 @@ pkgs.writeShellApplication {
         return 1
       fi
 
-      log_info "Draining ''${#running_guests[@]} running guest(s) from $host ($self_node) -> $peer_node ($peer_ssh_host)..."
-      for guest_line in "''${running_guests[@]}"; do
-        IFS=$'\t' read -r guest_type vmid guest_name _ <<<"$guest_line"
+      log_info "Draining ''${#migratable_guests[@]} running guest(s) from $host ($self_node) -> $peer_node ($peer_ssh_host)..."
+      for guest_line in "''${migratable_guests[@]}"; do
+        IFS=$'\t' read -r guest_type vmid guest_name _ _ <<<"$guest_line"
         if ! migrate_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name" "$peer_node"; then
           log_error "Failed to migrate $guest_type $vmid ($guest_name) off $host; aborting reboot."
           return 1
         fi
         migrated_guests+=("$guest_type:$vmid:$guest_name")
+      done
+
+      for guest_line in "''${shutdown_only_guests[@]}"; do
+        IFS=$'\t' read -r guest_type vmid guest_name _ _ <<<"$guest_line"
+        if ! shutdown_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name"; then
+          log_error "Failed to shut down $guest_type $vmid ($guest_name) on $host; aborting reboot."
+          return 1
+        fi
       done
 
       if ! reboot_single_host "$host"; then

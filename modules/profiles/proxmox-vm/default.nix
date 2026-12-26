@@ -55,6 +55,7 @@ in
     nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 
     boot = {
+      growPartition = true;
       initrd.availableKernelModules = [
         "sd_mod"
         "sr_mod"

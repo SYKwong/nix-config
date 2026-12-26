@@ -1,5 +1,5 @@
 default:
-  timeout: 5 minutes
+  timeout: 30 minutes
 
 variables:
   FF_USE_FASTZIP: "true"
@@ -81,6 +81,20 @@ verify-flake:
         esac
       done < flake.nix > flake.nix.tmp && mv flake.nix.tmp flake.nix
     - nix flake check --no-write-lock-file
+    - |
+      SERVER_TARGETS=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
+        builtins.concatStringsSep " " (
+          map (name: ".#nixosConfigurations." + name + ".config.system.build.toplevel") (
+            builtins.sort builtins.lessThan (
+              builtins.filter (name: ((builtins.getAttr name hosts).role or "workstation") == "server") (builtins.attrNames hosts)
+            )
+          )
+        )
+      ')
+      if [ -n "$SERVER_TARGETS" ]; then
+        echo "Building server host configurations: $SERVER_TARGETS"
+        nix build --no-link --no-write-lock-file $SERVER_TARGETS
+      fi
 
 .update-flake-base:
   stage: maintenance

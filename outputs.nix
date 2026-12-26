@@ -107,6 +107,25 @@ in
     (inputs.treefmt-nix.lib.evalModule nixpkgs.legacyPackages.x86_64-linux ./treefmt)
     .config.build.wrapper;
 
+  checks.x86_64-linux =
+    let
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      shellScripts =
+        (import ./modules/shell-scripts {
+          inherit pkgs hosts;
+          hostname = "ci";
+          username = "ci";
+        }).environment.systemPackages;
+    in
+    {
+      shell-scripts = pkgs.linkFarm "shell-scripts-check" (
+        map (drv: {
+          inherit (drv) name;
+          path = drv;
+        }) shellScripts
+      );
+    };
+
   inherit (import ./hosts/installer/outputs.nix { inherit nixpkgs; }) packages apps;
 
   nixosConfigurations =

@@ -6,6 +6,10 @@
     mode = "0400";
   };
 
+  systemd.tmpfiles.rules = [
+    "d /var/lib/gitlab-runner/cache 0755 root root -"
+  ];
+
   services.gitlab-runner = {
     enable = true;
     settings = {
@@ -16,7 +20,7 @@
       authenticationTokenConfigFile = config.age.secrets.runner-gitlab.path;
       executor = "docker";
       dockerImage = "nixos/nix:latest";
-      dockerVolumes = [ "/cache" ];
+      dockerVolumes = [ "/var/lib/gitlab-runner/cache:/cache" ];
       dockerPrivileged = false;
     };
   };
