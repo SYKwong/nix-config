@@ -56,55 +56,93 @@ verify-flake:
       fi
     - nix flake check --no-write-lock-file
     - |
-      HOST_NAMES=$(nix eval --no-write-lock-file --raw .#lib.hostInfo --apply 'hosts:
-        builtins.concatStringsSep " " (builtins.sort builtins.lessThan (builtins.attrNames hosts))
-      ')
+      eval_host_outpaths() {
+        FLAKE_REF="$1"
+        nix eval --no-write-lock-file --raw "$FLAKE_REF#nixosConfigurations" --apply 'cfgs:
+          let
+            hosts = builtins.filter (h: h != "installer") (builtins.sort builtins.lessThan (builtins.attrNames cfgs));
+          in
+          builtins.concatStringsSep "\n" (map (h: "${h} ${cfgs.${h}.config.system.build.toplevel.outPath}") hosts) + "\n"
+        '
+      }
+
+      TMP_DIR=$(mktemp -d)
+      trap 'rm -rf "$TMP_DIR"' EXIT
+
+      eval_host_outpaths "." > "$TMP_DIR/head_paths.txt"
+      : > "$TMP_DIR/changed_hosts.txt"
+
+      DIFF_COMPUTED=0
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        git fetch --depth 1 origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1 || true
+        BASE_DIR="$TMP_DIR/base"
+        if git worktree add --detach "$BASE_DIR" "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1; then
+          if eval_host_outpaths "$BASE_DIR" > "$TMP_DIR/base_paths.txt"; then
+            DIFF_COMPUTED=1
+          fi
+          git worktree remove --force "$BASE_DIR" >/dev/null 2>&1 || true
+        fi
+      fi
+
       HOST_TARGETS=""
-      for HOST in $HOST_NAMES; do
-        HOST_TARGETS="$HOST_TARGETS .#nixosConfigurations.$HOST.config.system.build.toplevel"
-      done
-      if [ -n "$HOST_TARGETS" ]; then
-        echo "Building all fleet host configurations:$HOST_TARGETS"
+      CHANGED_HOSTS=""
+      SKIPPED_HOSTS=""
+      while read -r HOST NEW_PATH || [ -n "$HOST" ]; do
+        [ -z "$HOST" ] && continue
+        OLD_PATH=""
+        if [ "$DIFF_COMPUTED" -eq 1 ]; then
+          OLD_PATH=$(awk -v h="$HOST" '$1 == h { print $2; exit }' "$TMP_DIR/base_paths.txt")
+        fi
+        if [ "$DIFF_COMPUTED" -eq 0 ] || [ "$OLD_PATH" != "$NEW_PATH" ]; then
+          CHANGED_HOSTS="${CHANGED_HOSTS:+$CHANGED_HOSTS }$HOST"
+          HOST_TARGETS="$HOST_TARGETS .#nixosConfigurations.$HOST.config.system.build.toplevel"
+          printf '%s %s %s\n' "$HOST" "${OLD_PATH:--}" "$NEW_PATH" >> "$TMP_DIR/changed_hosts.txt"
+        else
+          SKIPPED_HOSTS="${SKIPPED_HOSTS:+$SKIPPED_HOSTS }$HOST"
+        fi
+      done < "$TMP_DIR/head_paths.txt"
+
+      if [ -n "$SKIPPED_HOSTS" ]; then
+        echo "Skipping unchanged fleet hosts: $SKIPPED_HOSTS"
+      fi
+
+      if [ -z "$HOST_TARGETS" ]; then
+        echo "No fleet host configurations changed compared to base; skipping host builds."
+      else
+        echo "Building changed fleet host configurations: $CHANGED_HOSTS"
         nix build --no-link --no-write-lock-file --keep-going $HOST_TARGETS
+
         if [ -r /run/gitlab-runner/attic-token ] && command -v attic >/dev/null 2>&1; then
           BUILT_PATHS=""
-          for HOST in $HOST_NAMES; do
-            OUT_PATH=$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
-            if [ -n "$OUT_PATH" ] && [ -e "$OUT_PATH" ]; then
-              BUILT_PATHS="$BUILT_PATHS $OUT_PATH"
+          while read -r _ _ NEW_PATH; do
+            if [ -n "$NEW_PATH" ] && [ -e "$NEW_PATH" ]; then
+              BUILT_PATHS="$BUILT_PATHS $NEW_PATH"
             fi
-          done
+          done < "$TMP_DIR/changed_hosts.txt"
           if [ -n "$BUILT_PATHS" ]; then
-            ATTIC_CFG=$(mktemp -d)
+            ATTIC_CFG="$TMP_DIR/attic"
+            mkdir -p "$ATTIC_CFG"
             if XDG_CONFIG_HOME="$ATTIC_CFG" attic login homelab https://cache.kyle-kwong.com "$(cat /run/gitlab-runner/attic-token)" >/dev/null 2>&1; then
               echo "Pushing built closures to Attic binary cache (homelab)..."
               XDG_CONFIG_HOME="$ATTIC_CFG" attic push homelab $BUILT_PATHS || echo "Warning: Attic cache push failed (continuing)."
             else
               echo "Warning: Attic login failed (continuing)."
             fi
-            rm -rf "$ATTIC_CFG"
           fi
         fi
-      fi
-      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ] && command -v dix >/dev/null 2>&1; then
-        case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in
-          flake-update-*)
-            git fetch --depth 1 origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1 || true
-            BASE_DIR=$(mktemp -d)
-            if git worktree add --detach "$BASE_DIR" "$CI_MERGE_REQUEST_DIFF_BASE_SHA" >/dev/null 2>&1; then
-              for HOST in $HOST_NAMES; do
-                OLD_PATH=$(nix eval --no-write-lock-file --raw "$BASE_DIR#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
-                NEW_PATH=$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.build.toplevel.outPath" 2>/dev/null || true)
-                if [ -n "$OLD_PATH" ] && [ -e "$OLD_PATH" ] && [ -n "$NEW_PATH" ] && [ -e "$NEW_PATH" ]; then
+
+        if [ "$DIFF_COMPUTED" -eq 1 ] && command -v dix >/dev/null 2>&1; then
+          case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in
+            flake-update-*)
+              while read -r HOST OLD_PATH NEW_PATH; do
+                if [ "$OLD_PATH" != "-" ] && [ -e "$OLD_PATH" ] && [ -e "$NEW_PATH" ]; then
                   echo "=== Package diff: $HOST ==="
                   dix diff "$OLD_PATH" "$NEW_PATH" || true
                 fi
-              done
-              git worktree remove --force "$BASE_DIR" >/dev/null 2>&1 || true
-            fi
-            rm -rf "$BASE_DIR"
-            ;;
-        esac
+              done < "$TMP_DIR/changed_hosts.txt"
+              ;;
+          esac
+        fi
       fi
 
 deploy-servers:
