@@ -272,7 +272,7 @@ pkgs.writeShellApplication {
       log_info "Waiting for SSH on $static_ip:22..."
       host_key=""
       for _ in $(seq 1 30); do
-        host_key=$(ssh-keyscan -T 3 -t ecdsa "$static_ip" 2>/dev/null | awk '{print $2 " " $3}' | head -n 1 || true)
+        host_key=$(ssh-keyscan -T 3 -t ecdsa "$static_ip" 2>/dev/null | awk '!/^#/ && NF >= 3 {print $2 " " $3; exit}' || true)
         if [ -n "$host_key" ]; then
           break
         fi

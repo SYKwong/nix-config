@@ -6,6 +6,11 @@
     domains = [ "home.arpa" ];
   };
 
+  networking.extraHosts = ''
+    192.168.1.31 mini-pc-k8.home.arpa
+    192.168.1.30 mini-pc-k8.home.arpa
+  '';
+
   services.openssh = {
     openFirewall = true;
     ports = [

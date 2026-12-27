@@ -48,6 +48,22 @@ let
       extraModules = [ ];
     };
 
+    dns-1 = {
+      role = "server";
+      profile = "proxmox-lxc";
+      username = "dns-1";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
+    dns-2 = {
+      role = "server";
+      profile = "proxmox-lxc";
+      username = "dns-2";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     proxy = {
       role = "server";
       username = "proxy";
