@@ -186,6 +186,7 @@ let
     inherit rebuild;
     deploy-nixos-hosts = import ./deploy-nixos-hosts.nix common;
     post-install = import ./post-install.nix common;
+    provision-proxmox-lxc = import ./provision-proxmox-lxc.nix common;
     provision-proxmox-vm = import ./provision-proxmox-vm.nix common;
     setup-proxmox-node = import ./setup-proxmox-node.nix common;
     kb-light-manager = import ./kb-light-manager.nix common;

@@ -39,33 +39,40 @@ pkgs.writeShellApplication {
       3. Runs 'apt-get update && apt-get full-upgrade -y' (unless --no-upgrade)
       4. Enables fstrim.timer and checks chronyc time synchronization
       5. Ensures vmbr0 is VLAN-aware (bridge-vlan-aware yes, bridge-vids 2-4094)
-      6. Upgrades the SSH host key to ECDSA P-384 (refuses if already clustered),
+      6. Optionally configures AMDGPU unified-memory GTT ceiling (amdgpu.gttsize &
+         ttm.pages_limit) in GRUB or systemd-boot when --amdgpu-gtt is passed
+      7. Upgrades the SSH host key to ECDSA P-384 (refuses if already clustered),
          writes /etc/ssh/sshd_config.d/99-homelab-hardening.conf, validates via
          'sshd -t', and reloads ssh
-      7. Switches $REPO to 'feat/add-<node>' if currently on main/master,
+      8. Switches $REPO to 'feat/add-<node>' if currently on main/master,
          registers the node's ECDSA P-384 host key in $REPO/secrets/keys.nix
          (auto-deriving its SSH alias, knownHosts, and update-homelab entry),
          and commits/pushes via 'git lazy' when the worktree has no other edits
          (skip with --no-register)
 
     Options:
-      --name <alias>   Logical fleet node name (e.g. pve-n17; defaults to the
-                       target's static hostname prefixed with 'pve-')
-      --ceph           Also configure the Ceph no-subscription repository
-      --no-upgrade     Skip 'apt-get full-upgrade -y'
-      --no-register    Do not edit $REPO/secrets/keys.nix (print snippet instead)
-      --dry-run        Print planned onboarding steps without modifying anything
-      -h, --help       Show this help message
+      --name <alias>           Logical fleet node name (e.g. pve-n17; defaults to the
+                               target's static hostname prefixed with 'pve-')
+      --ceph                   Also configure the Ceph no-subscription repository
+      --amdgpu-gtt <MiB|auto>  Set AMDGPU dynamic GTT ceiling (amdgpu.gttsize &
+                               ttm.pages_limit) in GRUB or systemd-boot; 'auto' sets
+                               MemTotal - 4096 MiB (e.g. 49152 for 48 GiB)
+      --no-upgrade             Skip 'apt-get full-upgrade -y'
+      --no-register            Do not edit $REPO/secrets/keys.nix (print snippet instead)
+      --dry-run                Print planned onboarding steps without modifying anything
+      -h, --help               Show this help message
 
     Examples:
       setup-proxmox-node --dry-run --name pve-n17 --ceph 192.168.50.11
       setup-proxmox-node --name pve-n17 --ceph 192.168.50.11
+      setup-proxmox-node --name pve-aix1pro --no-upgrade --no-register --amdgpu-gtt 49152 pve-aix1pro
       setup-proxmox-node --name pve-n150 --no-upgrade pve-n150
     EOF
     }
 
     node_name=""
     enable_ceph=false
+    amdgpu_gtt=""
     run_upgrade=true
     register_in_repo=true
     dry_run=false
@@ -80,6 +87,10 @@ pkgs.writeShellApplication {
         --ceph)
           enable_ceph=true
           shift
+          ;;
+        --amdgpu-gtt)
+          amdgpu_gtt="$2"
+          shift 2
           ;;
         --no-upgrade)
           run_upgrade=false
@@ -119,6 +130,11 @@ pkgs.writeShellApplication {
       exit 1
     fi
 
+    if [ -n "$amdgpu_gtt" ] && [ "$amdgpu_gtt" != "auto" ] && ! [[ "$amdgpu_gtt" =~ ^[0-9]+$ ]]; then
+      log_error "Invalid --amdgpu-gtt value '$amdgpu_gtt' (expected integer MiB like 49152, or 'auto')."
+      exit 1
+    fi
+
     if [ "''${#USER_PUBKEYS[@]}" -eq 0 ]; then
       log_error "No workstation SSH public keys found in secrets/keys.nix (keys.users)."
       exit 1
@@ -129,6 +145,7 @@ pkgs.writeShellApplication {
     printf '  Fleet name:     %s\n' "''${node_name:-<auto-detect>}"
     printf '  Workstation keys: %d key(s) from secrets/keys.nix\n' "''${#USER_PUBKEYS[@]}"
     printf '  Ceph repo:      %s\n' "$enable_ceph"
+    printf '  AMDGPU GTT:     %s\n' "''${amdgpu_gtt:-unchanged}"
     printf '  APT upgrade:    %s\n' "$run_upgrade"
     printf '  Auto-register:  %s (%s/secrets/keys.nix)\n' "$register_in_repo" "$REPO"
 
@@ -142,6 +159,9 @@ pkgs.writeShellApplication {
         log_info "[dry-run] Would run apt-get update && apt-get full-upgrade -y"
       fi
       log_info "[dry-run] Would enable fstrim.timer, check chronyc tracking, and ensure vmbr0 is VLAN-aware"
+      if [ -n "$amdgpu_gtt" ]; then
+        log_info "[dry-run] Would set amdgpu.gttsize=$amdgpu_gtt and matching ttm.pages_limit in GRUB or systemd-boot and refresh bootloader"
+      fi
       log_info "[dry-run] Would ensure ECDSA P-384 host key (skipping if /etc/pve/corosync.conf exists) and harden sshd"
       if [ "$register_in_repo" = true ]; then
         log_info "[dry-run] Would switch $REPO off main to feat/add-''${node_name:-<auto-detect>} (if on main), upsert externalHosts.\"''${node_name:-<auto-detect>}\" in $REPO/secrets/keys.nix, and run git lazy"
@@ -187,6 +207,7 @@ pkgs.writeShellApplication {
 
     ENABLE_CEPH="$1"
     RUN_UPGRADE="$2"
+    AMDGPU_GTT="$3"
 
     # shellcheck disable=SC1091
     . /etc/os-release
@@ -279,6 +300,46 @@ pkgs.writeShellApplication {
       fi
     fi
 
+    if [ -n "$AMDGPU_GTT" ]; then
+      if [ "$AMDGPU_GTT" = "auto" ]; then
+        gtt_mib=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 - 4096 ))
+      else
+        gtt_mib="$AMDGPU_GTT"
+      fi
+      ttm_pages=$(( gtt_mib * 256 ))
+      echo "==> Configuring AMDGPU GTT ceiling (''${gtt_mib} MiB, ttm.pages_limit=''${ttm_pages})..."
+      if [ -f /etc/kernel/proxmox-boot-uuids ]; then
+        touch /etc/kernel/cmdline
+        cleaned=$(sed -E 's/[[:space:]]*amdgpu\.gttsize=[^[:space:]]+//g; s/[[:space:]]*ttm\.pages_limit=[^[:space:]]+//g; s/^[[:space:]]+//; s/[[:space:]]+$//' /etc/kernel/cmdline)
+        desired="''${cleaned:+$cleaned }amdgpu.gttsize=''${gtt_mib} ttm.pages_limit=''${ttm_pages}"
+        if [ "$(cat /etc/kernel/cmdline)" != "$desired" ]; then
+          printf '%s\n' "$desired" > /etc/kernel/cmdline
+          proxmox-boot-tool refresh
+          echo "Updated /etc/kernel/cmdline and refreshed systemd-boot."
+        else
+          echo "/etc/kernel/cmdline already configured for amdgpu.gttsize=''${gtt_mib}."
+        fi
+      elif [ -f /etc/default/grub ]; then
+        current_val=$(sed -nE 's/^GRUB_CMDLINE_LINUX_DEFAULT="(.*)"$/\1/p' /etc/default/grub | head -n 1)
+        cleaned=$(printf '%s' "$current_val" | sed -E 's/[[:space:]]*amdgpu\.gttsize=[^[:space:]]+//g; s/[[:space:]]*ttm\.pages_limit=[^[:space:]]+//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+        desired="''${cleaned:+$cleaned }amdgpu.gttsize=''${gtt_mib} ttm.pages_limit=''${ttm_pages}"
+        if [ "$current_val" != "$desired" ]; then
+          cp /etc/default/grub /etc/default/grub.pre-amdgpu-gtt.bak
+          if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' /etc/default/grub; then
+            sed -i -E "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"''${desired}\"|" /etc/default/grub
+          else
+            printf 'GRUB_CMDLINE_LINUX_DEFAULT="%s"\n' "$desired" >> /etc/default/grub
+          fi
+          update-grub
+          echo "Updated /etc/default/grub and regenerated grub.cfg."
+        else
+          echo "/etc/default/grub already configured for amdgpu.gttsize=''${gtt_mib}."
+        fi
+      else
+        echo "WARN: Neither /etc/kernel/proxmox-boot-uuids nor /etc/default/grub found; skipping GTT config." >&2
+      fi
+    fi
+
     echo "==> Checking SSH host key (ECDSA P-384) and hardening sshd..."
     key_bits=""
     if [ -f /etc/ssh/ssh_host_ecdsa_key.pub ]; then
@@ -317,16 +378,28 @@ pkgs.writeShellApplication {
 
     log_info "Applying Proxmox node onboarding configuration on root@$target..."
     printf '%s\n' "$remote_setup_script" | ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "root@$target" \
-      bash -s -- "$enable_ceph" "$run_upgrade"
+      bash -s -- "$enable_ceph" "$run_upgrade" "$amdgpu_gtt"
 
     remote_meta=$(
-      ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$target" '
+      ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$target" \
+        bash -s -- "$amdgpu_gtt" <<'META'
+        amdgpu_gtt="$1"
         h=$(hostnamectl --static)
-        k=$(awk "{print \$1 \" \" \$2}" /etc/ssh/ssh_host_ecdsa_key.pub 2>/dev/null || true)
+        k=$(awk '{print $1 " " $2}' /etc/ssh/ssh_host_ecdsa_key.pub 2>/dev/null || true)
         r="no"
         [ -f /var/run/reboot-required ] && r="yes"
+        if [ -n "$amdgpu_gtt" ]; then
+          if [ "$amdgpu_gtt" = "auto" ]; then
+            expected_gtt=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 - 4096 ))
+          else
+            expected_gtt="$amdgpu_gtt"
+          fi
+          if ! grep -qw "amdgpu.gttsize=$expected_gtt" /proc/cmdline; then
+            r="yes"
+          fi
+        fi
         printf "%s\t%s\t%s\n" "$h" "$r" "$k"
-      '
+    META
     )
 
     IFS=$'\t' read -r remote_hostname reboot_flag ecdsa_host_key <<<"$remote_meta"
@@ -340,7 +413,7 @@ pkgs.writeShellApplication {
     echo ""
     log_success "Onboarding complete for '$node_name' (target: $target)."
     if [ "$reboot_flag" = "yes" ]; then
-      log_warn "Reboot required on $target to activate kernel/OS updates."
+      log_warn "Reboot required on $target to activate kernel/OS updates (run: update-homelab -r $node_name)."
     fi
 
     echo ""

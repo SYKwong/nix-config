@@ -36,6 +36,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Local AI Inference (pinned to release tags without nixpkgs.follows so gufo.cachix.org hits 100%)
+    gufo.url = "github:gufo-org/gufo/v0.45.0";
+
     # Desktop Environment & Theming
     hyprland-scroll-overview = {
       url = "github:yayuuu/hyprland-scroll-overview";

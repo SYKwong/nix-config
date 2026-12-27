@@ -121,7 +121,41 @@ If provisioning manually in the Proxmox WebUI (then running `just provision-vm -
 
 ---
 
-## 5. Day-2 Deployments & Fleet Maintenance
+## 5. Proxmox LXC Containers (`modules/profiles/proxmox-lxc/`, `just provision-lxc`)
+
+For workloads that share the Proxmox host kernel — such as AMD ROCm GPU/NPU passthrough (`pve-aix1pro` Radeon 890M `gfx1150` + Strix XDNA2 NPU) where KVM VFIO passthrough is fragile — declare a `role = "server"` host with `profile = "proxmox-lxc"` in `outputs.nix`:
+
+```nix
+ai = {
+  role = "server";
+  profile = "proxmox-lxc";
+  username = "ai";
+  domain = "home.arpa";
+  extraModules = [ ];
+};
+```
+
+- **Shared profile (`modules/profiles/proxmox-lxc/default.nix`):** Imports upstream `virtualisation/proxmox-lxc.nix` (exporting `config.system.build.tarball`), disables bootloader/zram/oomd, configures optional static IPv4 via `custom.proxmoxLxc.network`, authorizes `keys.ci.runnerDeployKey`, and inherits `deploy-servers` Push CD and `just deploy` automatically.
+- **Automated provisioning (`just provision-lxc`):** Builds the NixOS tarball, uploads it to Proxmox (`/var/lib/vz/template/cache/`), creates an unprivileged container (`--unprivileged 1 --ostype unmanaged --features nesting=1 --tags no-migrate`), optionally passes through `/dev/kfd`, `/dev/dri/renderD128`, and `/dev/accel/accel0` with NixOS's `render` GID plus `lxc.prlimit.memlock: unlimited` (`--gpu-rocm`), starts the container, and prints its ECDSA P-384 host key:
+
+  ```bash
+  # Preview resolved CT ID (50040), VLAN (50), and pct create command
+  just provision-lxc --dry-run ai
+
+  # Provision the Gufo AI inference LXC on pve-aix1pro (192.168.50.40)
+  just provision-lxc --proxmox-host pve-aix1pro --cores 12 --memory 45056 --disk 120G --gpu-rocm ai
+  ```
+
+- **Host GTT ceiling for large unified-memory models (`pve-aix1pro`):** Linux defaults AMDGPU GTT to 50% of RAM (`~31 GiB` on `pve-aix1pro`). To load `qwen4-35b-a3b-q4` (`36–40 GiB` peak), raise the dynamic GTT ceiling idempotently via `setup-proxmox-node` (handles both GRUB and `systemd-boot`) and rolling-reboot:
+
+  ```bash
+  just setup-pve-node --name pve-aix1pro --no-upgrade --no-register --amdgpu-gtt 49152 pve-aix1pro
+  update-homelab -r pve-aix1pro
+  ```
+
+---
+
+## 6. Day-2 Deployments & Fleet Maintenance
 
 - **Automated Push CD on `main` (`deploy-servers`):**
   Pushes to `main` touching `**/*.nix`, `flake.lock`, `secrets/*.age`, or `hosts/**` trigger `deploy-servers` on `nix-runner`, which runs `cd-deploy-servers` to deploy outdated remote server VMs in parallel over SSH (and schedules detached self-activation for `runner` via `runner-self-switch` after 15s). Pending kernel/initrd/modules/firmware/params reboots are applied automatically by each VM's `nixos-pending-reboot.timer` (`04:00` daily with up to `15m` randomized delay).

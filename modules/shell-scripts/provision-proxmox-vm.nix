@@ -8,7 +8,11 @@
 
 let
   nixServerHosts = builtins.sort builtins.lessThan (
-    builtins.attrNames (pkgs.lib.filterAttrs (_: info: (info.role or "workstation") == "server") hosts)
+    builtins.attrNames (
+      pkgs.lib.filterAttrs (
+        _: info: (info.role or "workstation") == "server" && (info.profile or "proxmox-vm") == "proxmox-vm"
+      ) hosts
+    )
   );
 in
 pkgs.writeShellApplication {

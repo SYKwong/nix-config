@@ -34,6 +34,10 @@ build-iso:
 provision-vm *args:
     provision-proxmox-vm {{ args }}
 
+# Build tarball and provision an unprivileged NixOS Proxmox LXC container
+provision-lxc *args:
+    provision-proxmox-lxc {{ args }}
+
 # Onboard a fresh bare-metal Proxmox VE node (SSH keys, repos, VLAN bridge, sshd hardening)
 setup-pve-node *args:
     setup-proxmox-node {{ args }}

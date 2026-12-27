@@ -33,6 +33,14 @@ let
       ];
     };
 
+    ai = {
+      role = "server";
+      profile = "proxmox-lxc";
+      username = "ai";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     apps = {
       role = "server";
       username = "apps";
@@ -93,9 +101,13 @@ let
     ./modules/wireless
   ];
 
+  serverProfileModules = {
+    proxmox-vm = [ ./modules/profiles/proxmox-vm ];
+    proxmox-lxc = [ ./modules/profiles/proxmox-lxc ];
+  };
+
   roleModules = {
     workstation = workstationModules;
-    server = [ ./modules/profiles/proxmox-vm ];
   };
 
 in
@@ -137,6 +149,11 @@ in
       name: info:
       let
         role = info.role or "workstation";
+        profileModules =
+          if role == "server" then
+            serverProfileModules.${info.profile or "proxmox-vm"}
+          else
+            roleModules.${role};
       in
       nixpkgs.lib.nixosSystem {
         specialArgs = {
@@ -148,7 +165,7 @@ in
 
         modules =
           coreModules
-          ++ roleModules.${role}
+          ++ profileModules
           ++ [
             ./hosts/${role}/${name}
           ]

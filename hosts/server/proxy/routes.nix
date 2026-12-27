@@ -1,4 +1,5 @@
 let
+  aiAddress = "192.168.50.40";
   appsAddress = "192.168.50.20";
   pbsAddress = "192.168.50.9";
   pveAix1proAddress = "192.168.50.11";
@@ -40,6 +41,17 @@ in
     "status.kyle-kwong.com" = {
       name = "Gatus";
       proxyPass = "http://${appsAddress}:8080";
+    };
+
+    "ai.kyle-kwong.com" = {
+      name = "Gufo AI";
+      proxyPass = "http://${aiAddress}:8080";
+      extraConfig = ''
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        client_max_body_size 100M;
+      '';
     };
 
     "proxmox.kyle-kwong.com" = {

@@ -8,6 +8,7 @@
   };
 
   systems = {
+    ai = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMpxSZZ+9jrJ/6UK60xNugsTy5eNCeu0RiCodZejaaWJ0sl8O7atHZ88+pP/COpSKMAIA6XYvpKx3ItzUg/Ekv0pXc4QXDqkvX4XvppXalu8T+iJ7vvxzp6o14iw760Fgw==";
     apps = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDMl2C1IBagzDh9VqMb0F9E6GJxfEXBu/T3cAU8/f6nKS50cmfbjmqiLuCSTtEwVhXiSQ5kgI9bPK1mEz9aXRN5ozF+irRrkGvKHPm6SnufBGVNCSEZNazbHtooFvXKuQA==";
     "framework16" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCFHPlyF2l4btFO3u3FWYP/QEjKxPopO27ts3Q+OwM/SXy4JA8imR7A2KM1sHqI1weRyC/L2ZfFonFDWVs4DZ0BBgETtJ0p1IBcfdcePT7zKh1AxT6G9HXWaQmoTFmlTqg==";

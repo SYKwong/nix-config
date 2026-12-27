@@ -31,7 +31,7 @@ graph TD
 nix-config/
 ├── flake.nix                   # Flake input definitions and lockfile reference
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
-├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, check, eval, build-iso, provision-vm, setup-pve-node, wallpaper, rekey, sync, timers, logs)
+├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, check, eval, build-iso, provision-vm, provision-lxc, setup-pve-node, wallpaper, rekey, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
 ├── .gitlab-ci.yml              # Primary GitLab CI/CD pipeline (verify-flake, deploy-servers, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
@@ -39,6 +39,7 @@ nix-config/
 ├── hosts/                      # Host-specific hardware, partition, and service definitions
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
+│   ├── ai/                     # Proxmox LXC AI inference container (Gufo ROCm + llama-swap + gufo-model-sync)
 │   ├── apps/                   # Proxmox KVM application VM (Podman + native Glance/glance-helper + Gatus)
 │   ├── proxy/                  # Proxmox KVM edge proxy & DDNS VM (native Nginx via routes.nix, ACME DNS-01, cloudflare-ddns)
 │   ├── runner/                 # Proxmox KVM GitLab Runner build VM (Podman + native gitlab-runner)
@@ -48,7 +49,7 @@ nix-config/
 │
 ├── modules/                    # Reusable NixOS system modules
 │   ├── core/                   # Universal settings across all hosts (boot, nix, sshd server, zram, oomd, user)
-│   ├── profiles/               # Role & form-factor profiles (workstation/{desktop,laptop}, proxmox-vm)
+│   ├── profiles/               # Role & form-factor profiles (workstation/{desktop,laptop}, proxmox-vm, proxmox-lxc)
 │   ├── hyprland/               # Hyprland compositor, UWSM session, Ly greeter
 │   ├── sunshine/               # Sunshine desktop streaming and automated tablet virtual display
 │   ├── shell-scripts/          # Custom CLI utilities packaged via writeShellApplication
@@ -166,7 +167,7 @@ For every host defined in `hosts`, `outputs.nix` assembles `coreModules ++ roleM
 
 1. **Universal Core Modules (`coreModules`)**: Disko, Agenix, `./modules/core`, and `./overlays` — applied to every host (`workstation` and `server`).
 2. **Workstation Ecosystem Modules (`role = "workstation"`)**: Home Manager, Stylix, `./modules/profiles/workstation`, Gaming, Hyprland, Input Method, Secrets, Shell Scripts, Sunshine, Systemd Services, VPN, and Wireless.
-3. **Server VM Modules (`role = "server"`)**: `./modules/profiles/proxmox-vm` (shared VirtIO hardware config, `systemd-networkd` DHCP or optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization, nightly `04:00` + `15m` `nixos-pending-reboot.timer`, and UEFI `ext4` Disko layout).
+3. **Server VM & LXC Modules (`role = "server"`)**: `./modules/profiles/proxmox-vm` (default: shared VirtIO hardware config, `systemd-networkd` DHCP or optional static IPv4 via `custom.proxmoxVm.network`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization, nightly `04:00` + `15m` `nixos-pending-reboot.timer`, and UEFI `ext4` Disko layout) or `./modules/profiles/proxmox-lxc` (when `profile = "proxmox-lxc"`: upstream `proxmox-lxc.nix` tarball builder, optional static IPv4 via `custom.proxmoxLxc.network`, weekly GC, passwordless wheel `sudo`, and `keys.ci.runnerDeployKey` SSH authorization).
 4. **Home Manager (`modules/home-manager/default.nix`)**: On workstations, binds Home Manager to the host's `username`, imports `./home` (unified user applications and dotfiles), and auto-imports `./hosts/<hostname>/home/` if present.
 5. **Host Specifics**: Imports `./hosts/<hostname>` alongside any host-specific `extraModules`.
 
