@@ -54,6 +54,17 @@ in
       '';
     };
 
+    "chat.kyle-kwong.com" = {
+      name = "Open WebUI";
+      proxyPass = "http://${truenasAddress}:8087";
+      extraConfig = ''
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        client_max_body_size 100M;
+      '';
+    };
+
     "proxmox.kyle-kwong.com" = {
       name = "Proxmox";
       proxyPass = "https://proxmox_cluster";
