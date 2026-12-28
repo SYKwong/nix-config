@@ -1,5 +1,6 @@
 {
   config,
+  hostname,
   lib,
   pkgs,
   username,
@@ -10,6 +11,14 @@ let
   networkCfg = config.custom.proxmoxVm.network;
   hasStaticAddress = networkCfg.address != null;
   keys = import ../../../secrets/keys.nix;
+
+  haWaveMatch = builtins.match ".*-([0-9]+)$" hostname;
+  haWaveIndex = if haWaveMatch == null then 1 else lib.toInt (builtins.head haWaveMatch);
+  rebootOffsetMinutes = (lib.max 1 haWaveIndex - 1) * 20;
+  rebootHour = 4 + (rebootOffsetMinutes / 60);
+  rebootMinute = lib.mod rebootOffsetMinutes 60;
+  padTwo = n: if n < 10 then "0${toString n}" else toString n;
+  rebootOnCalendar = "*-*-* ${padTwo rebootHour}:${padTwo rebootMinute}:00";
 
   checkPendingReboot = pkgs.writeShellApplication {
     name = "check-pending-reboot";
@@ -143,8 +152,8 @@ in
       description = "Overnight conditional reboot timer for server VMs";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnCalendar = "*-*-* 04:00:00";
-        RandomizedDelaySec = "15m";
+        OnCalendar = rebootOnCalendar;
+        RandomizedDelaySec = "10m";
         Persistent = false;
       };
     };

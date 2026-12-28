@@ -410,6 +410,149 @@ pkgs.writeShellApplication {
       done
     }
 
+    wait_for_guest_recovery() {
+      local host="$1"
+      local pre_boot_id="$2"
+      local max_wait_seconds=180
+      local poll_interval_seconds=3
+      local elapsed=0
+      local current_boot_id=""
+
+      log_info "Waiting for HA guest $host to reboot and return over SSH (timeout: ''${max_wait_seconds}s)..."
+      while [ "$elapsed" -lt "$max_wait_seconds" ]; do
+        sleep "$poll_interval_seconds"
+        elapsed=$((elapsed + poll_interval_seconds))
+
+        current_boot_id=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null || true)
+        if [ -n "$current_boot_id" ] && [ "$current_boot_id" != "$pre_boot_id" ]; then
+          log_success "$host is back online after reboot."
+          return 0
+        fi
+      done
+
+      log_error "Timed out waiting for HA guest $host to recover after reboot."
+      return 1
+    }
+
+    reboot_guest_waves() {
+      local wait_last_wave="$1"
+      shift
+      local all_guests=("$@")
+      local host
+      local wave_num
+      local ha_group
+      local wave_keys=()
+      local wave_hosts=()
+      local wave_ha_hosts=()
+      local wave_idx
+      local total_waves
+      local should_wait_wave
+      local pre_boot_id=""
+      local already_failed
+      local failed_host
+      declare -A host_wave=()
+      declare -A host_ha_group=()
+      declare -A seen_waves=()
+      declare -A failed_ha_groups=()
+      declare -A pre_boot_ids=()
+
+      if [ "''${#all_guests[@]}" -eq 0 ]; then
+        return 0
+      fi
+
+      for host in "''${all_guests[@]}"; do
+        if [[ "$host" =~ ^(.+)-([0-9]+)$ ]]; then
+          ha_group="''${BASH_REMATCH[1]}"
+          wave_num=$((10#''${BASH_REMATCH[2]}))
+          [ "$wave_num" -lt 1 ] && wave_num=1
+          host_ha_group["$host"]="$ha_group"
+        else
+          wave_num=1
+        fi
+        host_wave["$host"]="$wave_num"
+        seen_waves["$wave_num"]=1
+      done
+
+      mapfile -t wave_keys < <(printf '%s\n' "''${!seen_waves[@]}" | sort -n)
+      total_waves="''${#wave_keys[@]}"
+
+      if [ "$total_waves" -le 1 ] && [ "$wait_last_wave" != "true" ]; then
+        reboot_host_group "''${all_guests[@]}"
+        return 0
+      fi
+
+      if [ "$total_waves" -gt 1 ]; then
+        log_info "Staggering guest reboots across $total_waves HA wave(s)."
+      fi
+      for wave_idx in "''${!wave_keys[@]}"; do
+        wave_num="''${wave_keys[$wave_idx]}"
+        wave_hosts=()
+        wave_ha_hosts=()
+
+        for host in "''${all_guests[@]}"; do
+          if [ "''${host_wave[$host]}" != "$wave_num" ]; then
+            continue
+          fi
+          ha_group="''${host_ha_group[$host]:-}"
+          if [ -n "$ha_group" ] && [ -n "''${failed_ha_groups[$ha_group]:-}" ]; then
+            log_error "Skipping reboot of $host: HA peer in group '$ha_group' failed to recover in an earlier wave."
+            reboot_failed_hosts+=("$host")
+            continue
+          fi
+          wave_hosts+=("$host")
+          if [ -n "$ha_group" ]; then
+            wave_ha_hosts+=("$host")
+          fi
+        done
+
+        if [ "''${#wave_hosts[@]}" -eq 0 ]; then
+          continue
+        fi
+
+        if [ "$total_waves" -gt 1 ]; then
+          log_info "HA reboot wave $wave_num: ''${wave_hosts[*]}"
+        fi
+
+        should_wait_wave=false
+        if [ $((wave_idx + 1)) -lt "$total_waves" ] || [ "$wait_last_wave" = "true" ]; then
+          should_wait_wave=true
+        fi
+
+        if [ "$should_wait_wave" = true ]; then
+          for host in "''${wave_ha_hosts[@]}"; do
+            if pre_boot_id=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null); then
+              pre_boot_ids["$host"]="$pre_boot_id"
+            else
+              pre_boot_ids["$host"]=""
+            fi
+          done
+        fi
+
+        reboot_host_group "''${wave_hosts[@]}"
+
+        if [ "$should_wait_wave" = true ]; then
+          for host in "''${wave_ha_hosts[@]}"; do
+            ha_group="''${host_ha_group[$host]}"
+            already_failed=false
+            for failed_host in "''${reboot_failed_hosts[@]}"; do
+              if [ "$failed_host" = "$host" ]; then
+                already_failed=true
+                break
+              fi
+            done
+            if [ "$already_failed" = true ]; then
+              failed_ha_groups["$ha_group"]=1
+              continue
+            fi
+            if ! wait_for_guest_recovery "$host" "''${pre_boot_ids[$host]:-}"; then
+              reboot_failed_hosts+=("$host")
+              failed_ha_groups["$ha_group"]=1
+            fi
+          done
+        fi
+      done
+    }
+
     resolve_proxmox_peer_ssh_host() {
       local peer_node="$1"
       local candidate
@@ -511,6 +654,64 @@ pkgs.writeShellApplication {
       fi
     }
 
+    is_ha_tagged_guest() {
+      local normalized_tags="''${1,,}"
+      case ";$normalized_tags;" in
+        *";ha;"*) return 0 ;;
+        *) return 1 ;;
+      esac
+    }
+
+    wait_for_ha_guests_running() {
+      local host="$1"
+      local self_node="$2"
+      shift 2
+      local ha_guests=("$@")
+      local max_wait_seconds=90
+      local poll_interval_seconds=3
+      local settle_seconds=5
+      local elapsed=0
+      local resources_json=""
+      local entry=""
+      local vmid=""
+      local guest_name=""
+      local guest_status=""
+      local pending_names=()
+
+      if [ "''${#ha_guests[@]}" -eq 0 ]; then
+        return 0
+      fi
+
+      log_info "Waiting for ''${#ha_guests[@]} HA guest(s) on $host ($self_node) to reach 'running' (timeout: ''${max_wait_seconds}s)..."
+      while [ "$elapsed" -lt "$max_wait_seconds" ]; do
+        resources_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'pvesh get /cluster/resources --output-format json' 2>/dev/null || true)
+        pending_names=()
+
+        for entry in "''${ha_guests[@]}"; do
+          IFS=':' read -r vmid guest_name <<<"$entry"
+          guest_status=$(printf '%s' "$resources_json" | jq -r --arg self "$self_node" --arg vmid "$vmid" '
+            [.[] | select((.type == "qemu" or .type == "lxc") and .node == $self and ((.vmid | tostring) == $vmid))][0].status // empty
+          ' 2>/dev/null || true)
+          if [ "$guest_status" != "running" ]; then
+            pending_names+=("$guest_name ($vmid)")
+          fi
+        done
+
+        if [ "''${#pending_names[@]}" -eq 0 ]; then
+          log_info "All HA guest(s) running on $host; waiting ''${settle_seconds}s for services/VRRP to settle..."
+          sleep "$settle_seconds"
+          log_success "HA guest(s) ready on $host ($self_node)."
+          return 0
+        fi
+
+        sleep "$poll_interval_seconds"
+        elapsed=$((elapsed + poll_interval_seconds))
+      done
+
+      log_error "Timed out waiting for HA guest(s) on $host ($self_node) to start: ''${pending_names[*]}"
+      return 1
+    }
+
     is_shutdown_only_guest() {
       local normalized_tags="''${1,,}"
       case ";$normalized_tags;" in
@@ -532,6 +733,7 @@ pkgs.writeShellApplication {
       local running_guests=()
       local migratable_guests=()
       local shutdown_only_guests=()
+      local ha_guests_to_wait=()
       local guest_line=""
       local guest_type=""
       local vmid=""
@@ -595,6 +797,9 @@ pkgs.writeShellApplication {
 
       for guest_line in "''${running_guests[@]}"; do
         IFS=$'\t' read -r guest_type vmid guest_name guest_mem guest_tags <<<"$guest_line"
+        if is_ha_tagged_guest "$guest_tags"; then
+          ha_guests_to_wait+=("$vmid:$guest_name")
+        fi
         if is_shutdown_only_guest "$guest_tags"; then
           shutdown_only_guests+=("$guest_line")
         else
@@ -620,6 +825,7 @@ pkgs.writeShellApplication {
         fi
         if [ "$wait_when_empty" = "true" ]; then
           wait_for_proxmox_recovery "$host" "$pre_boot_id" "$has_cluster" || return 1
+          wait_for_ha_guests_running "$host" "$self_node" "''${ha_guests_to_wait[@]}" || return 1
         fi
         return 0
       fi
@@ -738,6 +944,10 @@ pkgs.writeShellApplication {
         return 1
       fi
 
+      if [ "$wait_when_empty" = "true" ]; then
+        wait_for_ha_guests_running "$host" "$self_node" "''${ha_guests_to_wait[@]}" || return 1
+      fi
+
       if [ "$same_vendor_peer" != true ]; then
         log_info "Skipping automatic restore after cross-vendor migration; guest(s) remain running on $peer_node: ''${migrated_guest_labels[*]}"
         log_success "$host ($self_node): Rolling reboot complete."
@@ -775,6 +985,14 @@ pkgs.writeShellApplication {
         fi
         if ! drain_and_reboot_proxmox_hypervisor "$host" "$wait_when_empty"; then
           reboot_failed_hosts+=("$host")
+          if [ $((idx + 1)) -lt "$count" ]; then
+            log_error "Aborting remaining rolling hypervisor reboots because $host did not recover cleanly."
+            local remaining_idx
+            for ((remaining_idx = idx + 1; remaining_idx < count; remaining_idx++)); do
+              reboot_failed_hosts+=("''${hypervisors[$remaining_idx]}")
+            done
+            break
+          fi
         fi
       done
     }
@@ -792,10 +1010,19 @@ pkgs.writeShellApplication {
       done
 
       if [ "''${#guest_reboot_hosts[@]}" -gt 0 ]; then
-        reboot_host_group "''${guest_reboot_hosts[@]}"
+        local wait_guests_for_hypervisors="false"
+        if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+          wait_guests_for_hypervisors="true"
+        fi
+        reboot_guest_waves "$wait_guests_for_hypervisors" "''${guest_reboot_hosts[@]}"
       fi
 
       if [ "''${#hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+        if [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
+          log_error "Skipping hypervisor reboots because guest reboot(s) failed: ''${reboot_failed_hosts[*]}"
+          reboot_failed_hosts+=("''${hypervisor_reboot_hosts[@]}")
+          return 0
+        fi
         reboot_hypervisors_rolling "''${hypervisor_reboot_hosts[@]}"
       fi
     }
@@ -888,12 +1115,21 @@ pkgs.writeShellApplication {
 
       if [ "''${#pending_guest_reboot_hosts[@]}" -gt 0 ]; then
         log_info "Hosts requiring reboot: ''${pending_guest_reboot_hosts[*]}"
-        reboot_host_group "''${pending_guest_reboot_hosts[@]}"
+        local wait_guests_for_hypervisors="false"
+        if [ "''${#pending_hypervisor_reboot_hosts[@]}" -gt 0 ]; then
+          wait_guests_for_hypervisors="true"
+        fi
+        reboot_guest_waves "$wait_guests_for_hypervisors" "''${pending_guest_reboot_hosts[@]}"
       fi
 
       if [ "''${#pending_hypervisor_reboot_hosts[@]}" -gt 0 ]; then
-        log_info "Hypervisors requiring rolling reboot: ''${pending_hypervisor_reboot_hosts[*]}"
-        reboot_hypervisors_rolling "''${pending_hypervisor_reboot_hosts[@]}"
+        if [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
+          log_error "Skipping hypervisor reboots because guest reboot(s) failed: ''${reboot_failed_hosts[*]}"
+          reboot_failed_hosts+=("''${pending_hypervisor_reboot_hosts[@]}")
+        else
+          log_info "Hypervisors requiring rolling reboot: ''${pending_hypervisor_reboot_hosts[*]}"
+          reboot_hypervisors_rolling "''${pending_hypervisor_reboot_hosts[@]}"
+        fi
       fi
 
       if [ "''${#probe_failed_hosts[@]}" -gt 0 ] || [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
