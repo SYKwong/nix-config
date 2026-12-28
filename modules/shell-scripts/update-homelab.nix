@@ -72,8 +72,8 @@ pkgs.writeShellApplication {
     Options:
       -c,  --check        Read-only status check (apt/NixOS updates and reboot flags)
       -i,  --interactive  Prompt [y/N] before applying updates to each host
-      -r,  --reboot       Reboot-only mode: reboot the specified host(s); drains/restores Proxmox hypervisors via live migration (cannot be combined with other flags)
-      -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (guest VMs in parallel, then Proxmox hypervisors rolling one-by-one with live drain & restore)
+      -r,  --reboot       Reboot-only mode: reboot the specified host(s); drains Proxmox hypervisors (live-migrates + restores on same-vendor peers; cold-migrates without restore across CPU vendors; shuts down no-migrate/ha guests; cannot be combined with other flags)
+      -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (guest VMs in parallel, then Proxmox hypervisors rolling one-by-one with vendor-aware drain)
       -h,  --help         Show this help message
 
     Examples:
@@ -422,18 +422,38 @@ pkgs.writeShellApplication {
       return 1
     }
 
+    get_proxmox_cpu_vendor() {
+      local ssh_host="$1"
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$ssh_host" \
+        'grep -m1 "^vendor_id" /proc/cpuinfo | cut -d: -f2 | tr -d " \t"' 2>/dev/null
+    }
+
     migrate_proxmox_guest() {
       local source_ssh_host="$1"
       local guest_type="$2"
       local vmid="$3"
       local guest_name="$4"
       local target_node="$5"
+      local target_ssh_host="$6"
+      local source_cpu_vendor="$7"
+      local target_cpu_vendor="$8"
 
-      log_info "Migrating $guest_type $vmid ($guest_name) from $source_ssh_host -> $target_node..."
       if [ "$guest_type" = "qemu" ]; then
-        ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
-          "qm migrate $vmid $target_node --online --with-local-disks"
+        if [ -n "$source_cpu_vendor" ] && [ "$source_cpu_vendor" = "$target_cpu_vendor" ]; then
+          log_info "Live-migrating qemu $vmid ($guest_name) from $source_ssh_host -> $target_node ($source_cpu_vendor)..."
+          ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
+            "qm migrate $vmid $target_node --online --with-local-disks"
+        else
+          log_info "Cold-migrating qemu $vmid ($guest_name) from $source_ssh_host (''${source_cpu_vendor:-unknown}) -> $target_node (''${target_cpu_vendor:-unknown})..."
+          ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
+            "qm shutdown $vmid --timeout 120" || return 1
+          ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
+            "qm migrate $vmid $target_node --with-local-disks" || return 1
+          ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$target_ssh_host" \
+            "qm start $vmid"
+        fi
       else
+        log_info "Migrating lxc $vmid ($guest_name) from $source_ssh_host -> $target_node..."
         ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$source_ssh_host" \
           "pct migrate $vmid $target_node --restart"
       fi
@@ -491,6 +511,14 @@ pkgs.writeShellApplication {
       fi
     }
 
+    is_shutdown_only_guest() {
+      local normalized_tags="''${1,,}"
+      case ";$normalized_tags;" in
+        *";no-migrate;"*|*";ha;"*) return 0 ;;
+        *) return 1 ;;
+      esac
+    }
+
     drain_and_reboot_proxmox_hypervisor() {
       local host="$1"
       local wait_when_empty="$2"
@@ -498,6 +526,7 @@ pkgs.writeShellApplication {
       local status_json=""
       local resources_json=""
       local self_node=""
+      local self_cpu_vendor=""
       local has_cluster=""
       local quorate=""
       local running_guests=()
@@ -510,12 +539,25 @@ pkgs.writeShellApplication {
       local guest_mem=0
       local guest_tags=""
       local total_guest_mem=0
-      local peer_info=""
+      local required_ram=0
+      local candidate_peers=()
+      local candidate_line=""
+      local candidate_node=""
+      local candidate_free_ram=0
+      local candidate_ssh_host=""
+      local candidate_cpu_vendor=""
+      local max_peer_node=""
+      local max_peer_free_ram=0
       local peer_node=""
-      local peer_free_ram=0
       local peer_ssh_host=""
+      local peer_cpu_vendor=""
+      local fallback_peer_node=""
+      local fallback_peer_ssh_host=""
+      local fallback_peer_cpu_vendor=""
+      local same_vendor_peer=false
       local ram_buffer_bytes=536870912
       local migrated_guests=()
+      local migrated_guest_labels=()
       local entry=""
       local restore_failed=false
 
@@ -553,17 +595,18 @@ pkgs.writeShellApplication {
 
       for guest_line in "''${running_guests[@]}"; do
         IFS=$'\t' read -r guest_type vmid guest_name guest_mem guest_tags <<<"$guest_line"
-        case ";$guest_tags;" in
-          *";no-migrate;"*) shutdown_only_guests+=("$guest_line") ;;
-          *) migratable_guests+=("$guest_line") ;;
-        esac
+        if is_shutdown_only_guest "$guest_tags"; then
+          shutdown_only_guests+=("$guest_line")
+        else
+          migratable_guests+=("$guest_line")
+        fi
       done
 
       if [ "''${#migratable_guests[@]}" -eq 0 ]; then
         if [ "''${#shutdown_only_guests[@]}" -eq 0 ]; then
           log_info "$host ($self_node): No running guests to drain; rebooting directly."
         else
-          log_info "$host ($self_node): Only no-migrate guest(s) running; shutting down cleanly before reboot."
+          log_info "$host ($self_node): Only non-migratable (no-migrate/ha) guest(s) running; shutting down cleanly before reboot."
           for guest_line in "''${shutdown_only_guests[@]}"; do
             IFS=$'\t' read -r guest_type vmid guest_name _ _ <<<"$guest_line"
             if ! shutdown_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name"; then
@@ -586,7 +629,13 @@ pkgs.writeShellApplication {
         return 1
       fi
 
-      peer_info=$(
+      for guest_line in "''${migratable_guests[@]}"; do
+        IFS=$'\t' read -r _ _ _ guest_mem _ <<<"$guest_line"
+        total_guest_mem=$((total_guest_mem + guest_mem))
+      done
+      required_ram=$((total_guest_mem + ram_buffer_bytes))
+
+      mapfile -t candidate_peers < <(
         printf '%s' "$resources_json" | jq -r --arg self "$self_node" '
           [
             .[]
@@ -595,41 +644,80 @@ pkgs.writeShellApplication {
           ]
           | sort_by(.free_ram)
           | reverse
-          | .[0] // empty
+          | .[]
           | "\(.node)\t\(.free_ram)"
         '
       )
 
-      if [ -z "$peer_info" ]; then
+      if [ "''${#candidate_peers[@]}" -eq 0 ]; then
         log_warn "Skipping reboot of $host ($self_node): no online cluster peer available to evacuate ''${#migratable_guests[@]} running guest(s)."
         return 1
       fi
 
-      IFS=$'\t' read -r peer_node peer_free_ram <<<"$peer_info"
+      self_cpu_vendor=$(get_proxmox_cpu_vendor "$host" || true)
 
-      if ! peer_ssh_host=$(resolve_proxmox_peer_ssh_host "$peer_node"); then
-        log_error "Cannot resolve SSH host for Proxmox peer '$peer_node' (tried 'pve-$peer_node' and '$peer_node'); aborting drain of $host."
-        return 1
-      fi
+      for candidate_line in "''${candidate_peers[@]}"; do
+        IFS=$'\t' read -r candidate_node candidate_free_ram <<<"$candidate_line"
+        if [ -z "$max_peer_node" ]; then
+          max_peer_node="$candidate_node"
+          max_peer_free_ram="$candidate_free_ram"
+        fi
 
-      for guest_line in "''${migratable_guests[@]}"; do
-        IFS=$'\t' read -r _ _ _ guest_mem _ <<<"$guest_line"
-        total_guest_mem=$((total_guest_mem + guest_mem))
+        if [ "$candidate_free_ram" -lt "$required_ram" ]; then
+          continue
+        fi
+
+        if ! candidate_ssh_host=$(resolve_proxmox_peer_ssh_host "$candidate_node"); then
+          log_warn "Cannot resolve SSH host for Proxmox peer '$candidate_node' (tried 'pve-$candidate_node' and '$candidate_node'); skipping."
+          continue
+        fi
+
+        candidate_cpu_vendor=$(get_proxmox_cpu_vendor "$candidate_ssh_host" || true)
+        if [ -n "$self_cpu_vendor" ] && [ "$candidate_cpu_vendor" = "$self_cpu_vendor" ]; then
+          peer_node="$candidate_node"
+          peer_ssh_host="$candidate_ssh_host"
+          peer_cpu_vendor="$candidate_cpu_vendor"
+          same_vendor_peer=true
+          break
+        fi
+
+        if [ -z "$fallback_peer_node" ]; then
+          fallback_peer_node="$candidate_node"
+          fallback_peer_ssh_host="$candidate_ssh_host"
+          fallback_peer_cpu_vendor="$candidate_cpu_vendor"
+        fi
       done
 
-      if [ "$peer_free_ram" -lt $((total_guest_mem + ram_buffer_bytes)) ]; then
-        log_error "Peer $peer_node lacks free RAM to absorb guests from $self_node (free: $((peer_free_ram / 1048576)) MiB, needed: $(((total_guest_mem + ram_buffer_bytes) / 1048576)) MiB); aborting reboot of $host."
+      if [ -z "$peer_node" ] && [ -n "$fallback_peer_node" ]; then
+        peer_node="$fallback_peer_node"
+        peer_ssh_host="$fallback_peer_ssh_host"
+        peer_cpu_vendor="$fallback_peer_cpu_vendor"
+        same_vendor_peer=false
+      fi
+
+      if [ -z "$peer_node" ]; then
+        if [ "$max_peer_free_ram" -lt "$required_ram" ]; then
+          log_error "Peer $max_peer_node lacks free RAM to absorb guests from $self_node (free: $((max_peer_free_ram / 1048576)) MiB, needed: $((required_ram / 1048576)) MiB); aborting reboot of $host."
+        else
+          log_error "Could not resolve SSH access to any online Proxmox peer with sufficient RAM; aborting drain of $host."
+        fi
         return 1
       fi
 
-      log_info "Draining ''${#migratable_guests[@]} running guest(s) from $host ($self_node) -> $peer_node ($peer_ssh_host)..."
+      if [ "$same_vendor_peer" = true ]; then
+        log_info "Draining ''${#migratable_guests[@]} running guest(s) via live migration from $host ($self_node, $self_cpu_vendor) -> $peer_node ($peer_ssh_host, $peer_cpu_vendor)..."
+      else
+        log_info "Draining ''${#migratable_guests[@]} running guest(s) via cold cross-vendor migration from $host ($self_node, ''${self_cpu_vendor:-unknown}) -> $peer_node ($peer_ssh_host, ''${peer_cpu_vendor:-unknown}); guests will remain on $peer_node..."
+      fi
+
       for guest_line in "''${migratable_guests[@]}"; do
         IFS=$'\t' read -r guest_type vmid guest_name _ _ <<<"$guest_line"
-        if ! migrate_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name" "$peer_node"; then
+        if ! migrate_proxmox_guest "$host" "$guest_type" "$vmid" "$guest_name" "$peer_node" "$peer_ssh_host" "$self_cpu_vendor" "$peer_cpu_vendor"; then
           log_error "Failed to migrate $guest_type $vmid ($guest_name) off $host; aborting reboot."
           return 1
         fi
         migrated_guests+=("$guest_type:$vmid:$guest_name")
+        migrated_guest_labels+=("$guest_name ($guest_type $vmid)")
       done
 
       for guest_line in "''${shutdown_only_guests[@]}"; do
@@ -650,10 +738,16 @@ pkgs.writeShellApplication {
         return 1
       fi
 
+      if [ "$same_vendor_peer" != true ]; then
+        log_info "Skipping automatic restore after cross-vendor migration; guest(s) remain running on $peer_node: ''${migrated_guest_labels[*]}"
+        log_success "$host ($self_node): Rolling reboot complete."
+        return 0
+      fi
+
       log_info "Restoring ''${#migrated_guests[@]} guest(s) from $peer_node -> $self_node..."
       for entry in "''${migrated_guests[@]}"; do
         IFS=':' read -r guest_type vmid guest_name <<<"$entry"
-        if ! migrate_proxmox_guest "$peer_ssh_host" "$guest_type" "$vmid" "$guest_name" "$self_node"; then
+        if ! migrate_proxmox_guest "$peer_ssh_host" "$guest_type" "$vmid" "$guest_name" "$self_node" "$host" "$peer_cpu_vendor" "$self_cpu_vendor"; then
           log_warn "Failed to restore $guest_type $vmid ($guest_name) back to $self_node (still running on $peer_node)."
           restore_failed=true
         fi
