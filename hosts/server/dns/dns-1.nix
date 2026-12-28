@@ -2,7 +2,7 @@ _:
 
 {
   imports = [
-    ../dns/common.nix
+    ./common.nix
   ];
 
   custom.proxmoxLxc.network = {

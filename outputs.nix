@@ -45,6 +45,7 @@ let
       role = "server";
       username = "ha-apps-1";
       domain = "home.arpa";
+      module = ./hosts/server/ha-apps/ha-apps-1.nix;
       extraModules = [ ];
     };
 
@@ -52,6 +53,7 @@ let
       role = "server";
       username = "ha-apps-2";
       domain = "home.arpa";
+      module = ./hosts/server/ha-apps/ha-apps-2.nix;
       extraModules = [ ];
     };
 
@@ -60,6 +62,7 @@ let
       profile = "proxmox-lxc";
       username = "dns-1";
       domain = "home.arpa";
+      module = ./hosts/server/dns/dns-1.nix;
       extraModules = [ ];
     };
 
@@ -68,6 +71,7 @@ let
       profile = "proxmox-lxc";
       username = "dns-2";
       domain = "home.arpa";
+      module = ./hosts/server/dns/dns-2.nix;
       extraModules = [ ];
     };
 
@@ -75,6 +79,7 @@ let
       role = "server";
       username = "proxy-1";
       domain = "home.arpa";
+      module = ./hosts/server/proxy/proxy-1.nix;
       extraModules = [ ];
     };
 
@@ -82,6 +87,7 @@ let
       role = "server";
       username = "proxy-2";
       domain = "home.arpa";
+      module = ./hosts/server/proxy/proxy-2.nix;
       extraModules = [ ];
     };
 
@@ -96,6 +102,7 @@ let
       role = "server";
       username = "ssh-jump";
       domain = "home.arpa";
+      module = ./hosts/server/ssh-jump/ssh-jump-1.nix;
       extraModules = [ ];
     };
 
@@ -103,6 +110,7 @@ let
       role = "server";
       username = "ssh-jump";
       domain = "home.arpa";
+      module = ./hosts/server/ssh-jump/ssh-jump-2.nix;
       extraModules = [ ];
     };
 
@@ -204,7 +212,7 @@ in
           coreModules
           ++ profileModules
           ++ [
-            ./hosts/${role}/${name}
+            (info.module or ./hosts/${role}/${name})
           ]
           ++ (info.extraModules or [ ]);
       }

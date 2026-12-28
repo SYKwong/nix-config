@@ -2,7 +2,7 @@ _:
 
 {
   imports = [
-    ../ha-apps/common.nix
+    ./common.nix
   ];
 
   custom.proxmoxVm.network = {

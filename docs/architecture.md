@@ -41,7 +41,7 @@ nix-config/
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
 │   ├── ai/                     # Proxmox LXC AI inference container (Gufo ROCm + llama-swap + gufo-model-sync)
 │   ├── apps/                   # Proxmox KVM application VM (Podman + native Glance/glance-helper + Gatus)
-│   ├── dns-1/ & dns-2/         # Proxmox LXC HA recursive DNS pair (Blocky + Unbound via hosts/server/dns/common.nix)
+│   ├── dns/                    # Proxmox LXC HA recursive DNS pair (common.nix, dns-1.nix, dns-2.nix)
 │   ├── proxy/                  # Proxmox KVM edge proxy & DDNS VM (native Nginx via routes.nix, ACME DNS-01, cloudflare-ddns)
 │   ├── runner/                 # Proxmox KVM GitLab Runner build VM (Podman + native gitlab-runner)
 │   ├── ssh-jump/               # Proxmox KVM WAN SSH bastion (port 22 LAN / port 2222 WAN)

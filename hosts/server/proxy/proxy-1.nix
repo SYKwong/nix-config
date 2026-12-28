@@ -2,7 +2,7 @@ _:
 
 {
   imports = [
-    ../proxy/common.nix
+    ./common.nix
   ];
 
   custom.proxmoxVm.network = {
