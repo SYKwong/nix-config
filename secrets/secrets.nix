@@ -4,7 +4,14 @@ let
   userKeys = builtins.attrValues (agenixKeys.users or { });
   allKeys = userKeys ++ (builtins.attrValues (agenixKeys.systems or { }));
   appsServerKeys =
-    userKeys ++ (if (agenixKeys.servers or { }) ? apps then [ agenixKeys.servers.apps ] else [ ]);
+    userKeys
+    ++
+      builtins.concatMap
+        (name: if (agenixKeys.servers or { }) ? ${name} then [ agenixKeys.servers.${name} ] else [ ])
+        [
+          "ha-apps-1"
+          "ha-apps-2"
+        ];
   proxyServerKeys =
     userKeys
     ++

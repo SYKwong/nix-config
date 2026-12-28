@@ -9,13 +9,16 @@
 
   systems = {
     ai = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMpxSZZ+9jrJ/6UK60xNugsTy5eNCeu0RiCodZejaaWJ0sl8O7atHZ88+pP/COpSKMAIA6XYvpKx3ItzUg/Ekv0pXc4QXDqkvX4XvppXalu8T+iJ7vvxzp6o14iw760Fgw==";
-    apps = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDMl2C1IBagzDh9VqMb0F9E6GJxfEXBu/T3cAU8/f6nKS50cmfbjmqiLuCSTtEwVhXiSQ5kgI9bPK1mEz9aXRN5ozF+irRrkGvKHPm6SnufBGVNCSEZNazbHtooFvXKuQA==";
     "dns-1" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBEjPlEkvICQdtV5Qp34AksW7/anE8jZFCMl10jipLh2F732v3CSLBfO/NYxQ634B2dTSb1a+G7LbzXxcICjkpAwa4k6VDQYrveNbqKLg7D8yX6CQ42oBWj7hUjukR8uREg==";
     "dns-2" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBBu9rK8GO3I0zszqN9LbTMTlEiQP95+EQ9b5RgYuNaHcgboDE9fmpmAf/wnkiLUs0kyIHb6mza+Iks0mOcqEnn/1PKJokTLOi2b6/xCN6TgUCrA1yh2GGShQvtO8CtFjtg==";
     "framework16" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCFHPlyF2l4btFO3u3FWYP/QEjKxPopO27ts3Q+OwM/SXy4JA8imR7A2KM1sHqI1weRyC/L2ZfFonFDWVs4DZ0BBgETtJ0p1IBcfdcePT7zKh1AxT6G9HXWaQmoTFmlTqg==";
+    "ha-apps-1" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBNoEoA48EkiFtnJV9kScAREBsrIAC3IIUjmCvgdaSGE0kOG5Up5prlNUWkIDAU3PlOmg4w94+qUJwUdV28bwo2FRwtdyKNTy2RAITtVsq8WF/Mk6chjyF3uSxGL7rKgbEw==";
+    "ha-apps-2" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBHfiFiBQJdpcR41LXWF1lSsiKn/8jvdg6LFXGB8bRaXSFLA8WjKVwZ9EkLHJ7SDpb6Bn/IggOR0iTG/c7FNTtAenIj9MuMFPpiC3RcAg3QgT9zXG0HHOJuhyHh9Qoxemgw==";
     "mini-pc-k8" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLUS3dammO22jLUJSanj7qAWVBLt/ofPYvkuZVBURu5sICp6GluVOUjZO3De7LLdQV0R5Aoilu0gkA4MF4mTzAkL3u9nOeMPOc9cQdRcnzhiNmVDJTV0ZUqnNI9zBdEs3w==";
     "proxy-1" =
@@ -46,7 +49,8 @@
     };
 
     servers = {
-      apps = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPvGhPySSpO2BmEZSaG0szH0IFVH8/ZtHOSaW7Kbi7To";
+      "ha-apps-1" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIsXz5qrMjJJDPfXNzw8apdZXKlc14EQqMzbxYMsL4Id";
+      "ha-apps-2" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJqHVz5a3yPqOvPni0zQZQQSmYEI7F0pHjCtXj1GR8vM";
       "proxy-1" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHaSG4IJeX11ttubQfFYkvO8mXdjozpNe/UsZjHfJH+c";
       "proxy-2" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC6W0IK2LHiku9P02t7sjz1J4E/WGeTLbPMlQ074nGfF";
       runner = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPY7L6AMx4Kun2Wbde65gLH82MFcUnsxsNYpJz+4pAwj";

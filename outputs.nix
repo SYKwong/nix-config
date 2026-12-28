@@ -41,9 +41,16 @@ let
       extraModules = [ ];
     };
 
-    apps = {
+    "ha-apps-1" = {
       role = "server";
-      username = "apps";
+      username = "ha-apps-1";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
+    "ha-apps-2" = {
+      role = "server";
+      username = "ha-apps-2";
       domain = "home.arpa";
       extraModules = [ ];
     };

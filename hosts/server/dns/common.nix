@@ -21,7 +21,8 @@ let
     "pbs.home.arpa" = "192.168.50.9";
     "pve-n150.home.arpa" = "192.168.50.10";
     "pve-aix1pro.home.arpa" = "192.168.50.11";
-    "apps.home.arpa" = "192.168.50.20";
+    "ha-apps-1.home.arpa" = "192.168.50.21";
+    "ha-apps-2.home.arpa" = "192.168.50.22";
     "runner.home.arpa" = "192.168.50.30";
     "ai.home.arpa" = "192.168.50.40";
     "ssh-jump.home.arpa" = "192.168.50.50";

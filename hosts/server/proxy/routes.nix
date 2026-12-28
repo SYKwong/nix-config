@@ -1,11 +1,17 @@
 let
   aiAddress = "192.168.50.40";
-  appsAddress = "192.168.50.20";
+  haApps1Address = "192.168.50.21";
+  haApps2Address = "192.168.50.22";
   pbsAddress = "192.168.50.9";
   pveAix1proAddress = "192.168.50.11";
   pveN150Address = "192.168.50.10";
   truenasAddress = "192.168.51.10";
   unifiAddress = "192.168.1.2";
+
+  haFailoverExtraConfig = ''
+    proxy_connect_timeout 2s;
+    proxy_next_upstream error timeout http_502 http_503 http_504;
+  '';
 
   proxmoxExtraConfig = ''
     proxy_buffering off;
@@ -18,6 +24,30 @@ in
   domain = "kyle-kwong.com";
 
   upstreams = {
+    ha_apps_glance.servers = {
+      "${haApps1Address}:8088" = {
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+      "${haApps2Address}:8088" = {
+        backup = true;
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+    };
+
+    ha_apps_gatus.servers = {
+      "${haApps1Address}:8080" = {
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+      "${haApps2Address}:8080" = {
+        backup = true;
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+    };
+
     proxmox_cluster.servers = {
       "${pveAix1proAddress}:8006" = {
         max_fails = 2;
@@ -34,13 +64,15 @@ in
   hosts = {
     "home.kyle-kwong.com" = {
       name = "Glance";
-      proxyPass = "http://${appsAddress}:8088";
+      proxyPass = "http://ha_apps_glance";
+      extraConfig = haFailoverExtraConfig;
       allowWan = true;
     };
 
     "status.kyle-kwong.com" = {
       name = "Gatus";
-      proxyPass = "http://${appsAddress}:8080";
+      proxyPass = "http://ha_apps_gatus";
+      extraConfig = haFailoverExtraConfig;
     };
 
     "ai.kyle-kwong.com" = {

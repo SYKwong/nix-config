@@ -1,11 +1,6 @@
 { pkgs, ... }:
 
 {
-  imports = [
-    ./gatus.nix
-    ./glance.nix
-  ];
-
   custom.proxmoxVm.network = {
     address = "192.168.50.20/24";
     gateway = "192.168.50.1";
