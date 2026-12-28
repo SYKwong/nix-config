@@ -47,7 +47,7 @@ in
     address = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "192.168.50.217/24";
+      example = "192.168.50.51/24";
       description = "Optional static IPv4 CIDR address for the primary VirtIO NIC; falls back to IPv4 DHCP when null.";
     };
 

@@ -25,6 +25,10 @@
     runner = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBO314Qn7DHRu8BTRpGv8efUBDAJhHXztH5dCx4rDT92qMBkgBk/Jdf9xriflqhAhDfUArBwGUJHLshqbqwb4rSjmiYxmYsPl5bsJJre6TG0ZmA50EVDnU60kHVnICUYl+w==";
     "ssh-jump" =
       "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
+    "ssh-jump-1" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
+    "ssh-jump-2" =
+      "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCZwQDh5N8mAA+xYltX5XoyH6FnLcuR2yG07X5S36SjNISJaBidhCqZirXouIpkwYKLaF1aBl8V0PEEpDiS/p/DfbLdtHVMejanx79483FFQM0eomIx3osY/HufyjpLcgQ==";
     unifi = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBP9041Rolix9SO42LZ0w8YHPNhe2G1MiNg2oHY8kdgKSlqkfP+RKARmp0Tb2S+Sw7rSnjKbyGa+8vFQcBf2GwAYxaVlSgnxhsZu9K35tvmrqTiROtZkpyTyNyHFhXRMx+g==";
   };
 
@@ -46,6 +50,8 @@
       "proxy-1" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHaSG4IJeX11ttubQfFYkvO8mXdjozpNe/UsZjHfJH+c";
       "proxy-2" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC6W0IK2LHiku9P02t7sjz1J4E/WGeTLbPMlQ074nGfF";
       runner = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPY7L6AMx4Kun2Wbde65gLH82MFcUnsxsNYpJz+4pAwj";
+      "ssh-jump-1" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK/pTPmYgzYBwAX3vfv6Z7TkBq/pdhLocOEGpfpBsbG9";
+      "ssh-jump-2" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILsxIXil5lyYVEh0hKGjh3tsCpgMVmS3NFLghrQ2pbrR";
     };
   };
 

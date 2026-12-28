@@ -16,6 +16,15 @@ let
         ];
   runnerServerKeys =
     userKeys ++ (if (agenixKeys.servers or { }) ? runner then [ agenixKeys.servers.runner ] else [ ]);
+  sshJumpServerKeys =
+    userKeys
+    ++
+      builtins.concatMap
+        (name: if (agenixKeys.servers or { }) ? ${name} then [ agenixKeys.servers.${name} ] else [ ])
+        [
+          "ssh-jump-1"
+          "ssh-jump-2"
+        ];
 in
 {
   "wireguard-fw16.age".publicKeys = allKeys;
@@ -31,4 +40,5 @@ in
   "runner-wallpaper-key.age".publicKeys = runnerServerKeys;
   "runner-attic-token.age".publicKeys = runnerServerKeys;
   "runner-deploy-key.age".publicKeys = runnerServerKeys;
+  "ssh-jump-host-key.age".publicKeys = sshJumpServerKeys;
 }

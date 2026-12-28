@@ -24,7 +24,9 @@ let
     "apps.home.arpa" = "192.168.50.20";
     "runner.home.arpa" = "192.168.50.30";
     "ai.home.arpa" = "192.168.50.40";
-    "ssh-jump.home.arpa" = "192.168.50.217";
+    "ssh-jump.home.arpa" = "192.168.50.50";
+    "ssh-jump-1.home.arpa" = "192.168.50.51";
+    "ssh-jump-2.home.arpa" = "192.168.50.52";
     "truenas.home.arpa" = "192.168.51.10";
   };
 in

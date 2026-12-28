@@ -11,19 +11,20 @@ Declarative multi-host **NixOS** and **Home Manager** configuration fleet managi
 
 ## Active Fleet
 
-| Host              | Form Factor        | Hardware                                            | Highlights                                                     | Config                                            |
-| :---------------- | :----------------- | :-------------------------------------------------- | :------------------------------------------------------------- | :------------------------------------------------ |
-| **`framework16`** | Workstation Laptop | Framework Laptop 16 (Ryzen 7840HS, 96GB RAM)        | LUKS + TPM2, Lanzaboote Secure Boot, 100GB swap hibernation    | [`hosts/framework16`](./hosts/framework16/)       |
-| **`mini-pc-k8`**  | Living Room HTPC   | GMKtec NucBox K8 Plus (Ryzen 8845HS, 64GB RAM)      | Btrfs, custom ALSA profile, flake update verifier              | [`hosts/mini-pc-k8`](./hosts/mini-pc-k8/)         |
-| **`ai`**          | Proxmox Server LXC | Unprivileged ROCm LXC (CT `50040`, `home.arpa`)     | Gufo (`gfx1150`) + `llama-swap` (`qwen4-35b-a3b-q4`, `:8080`)  | [`hosts/server/ai`](./hosts/server/ai/)           |
-| **`apps`**        | Proxmox Server VM  | Headless KVM guest (VM `50020`, `home.arpa`)        | Podman + Docker socket, native Glance, `glance-helper` & Gatus | [`hosts/apps`](./hosts/apps/)                     |
-| **`dns-1`**       | Proxmox Server LXC | Unprivileged LXC (CT `1010`, `Main`, `pve-n150`)    | Blocky (`:53`, HaGeZi Pro) → recursive Unbound (`:5335`)       | [`hosts/server/dns-1`](./hosts/server/dns-1/)     |
-| **`dns-2`**       | Proxmox Server LXC | Unprivileged LXC (CT `1011`, `Main`, `pve-aix1pro`) | HA peer of `dns-1` (Blocky → recursive Unbound)                | [`hosts/server/dns-2`](./hosts/server/dns-2/)     |
-| **`proxy-1`**     | Proxmox Server VM  | Headless KVM guest (VM `50003`, `pve-n150`)         | HA primary Nginx + `keepalived` VIP (`192.168.50.2`) + ACME    | [`hosts/server/proxy-1`](./hosts/server/proxy-1/) |
-| **`proxy-2`**     | Proxmox Server VM  | Headless KVM guest (VM `50004`, `pve-aix1pro`)      | HA peer of `proxy-1` (Nginx + `keepalived` VIP + ACME)         | [`hosts/server/proxy-2`](./hosts/server/proxy-2/) |
-| **`runner`**      | Proxmox Server VM  | Headless KVM guest (VM `50030`, `home.arpa`)        | Podman + Docker socket, native `gitlab-runner`                 | [`hosts/runner`](./hosts/runner/)                 |
-| **`ssh-jump`**    | Proxmox Server VM  | Headless KVM guest (VM `50217`, `home.arpa`)        | Two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      | [`hosts/ssh-jump`](./hosts/ssh-jump/)             |
-| **`unifi`**       | Proxmox Server VM  | Headless KVM guest (VM `1002`, `home.arpa`)         | Podman + `unifi-os-server` controller (`:11443`)               | [`hosts/unifi`](./hosts/unifi/)                   |
+| Host              | Form Factor        | Hardware                                            | Highlights                                                      | Config                                                  |
+| :---------------- | :----------------- | :-------------------------------------------------- | :-------------------------------------------------------------- | :------------------------------------------------------ |
+| **`framework16`** | Workstation Laptop | Framework Laptop 16 (Ryzen 7840HS, 96GB RAM)        | LUKS + TPM2, Lanzaboote Secure Boot, 100GB swap hibernation     | [`hosts/framework16`](./hosts/framework16/)             |
+| **`mini-pc-k8`**  | Living Room HTPC   | GMKtec NucBox K8 Plus (Ryzen 8845HS, 64GB RAM)      | Btrfs, custom ALSA profile, flake update verifier               | [`hosts/mini-pc-k8`](./hosts/mini-pc-k8/)               |
+| **`ai`**          | Proxmox Server LXC | Unprivileged ROCm LXC (CT `50040`, `home.arpa`)     | Gufo (`gfx1150`) + `llama-swap` (`qwen4-35b-a3b-q4`, `:8080`)   | [`hosts/server/ai`](./hosts/server/ai/)                 |
+| **`apps`**        | Proxmox Server VM  | Headless KVM guest (VM `50020`, `home.arpa`)        | Podman + Docker socket, native Glance, `glance-helper` & Gatus  | [`hosts/apps`](./hosts/apps/)                           |
+| **`dns-1`**       | Proxmox Server LXC | Unprivileged LXC (CT `1010`, `Main`, `pve-n150`)    | Blocky (`:53`, HaGeZi Pro) → recursive Unbound (`:5335`)        | [`hosts/server/dns-1`](./hosts/server/dns-1/)           |
+| **`dns-2`**       | Proxmox Server LXC | Unprivileged LXC (CT `1011`, `Main`, `pve-aix1pro`) | HA peer of `dns-1` (Blocky → recursive Unbound)                 | [`hosts/server/dns-2`](./hosts/server/dns-2/)           |
+| **`proxy-1`**     | Proxmox Server VM  | Headless KVM guest (VM `50003`, `pve-n150`)         | HA primary Nginx + `keepalived` VIP (`192.168.50.2`) + ACME     | [`hosts/server/proxy-1`](./hosts/server/proxy-1/)       |
+| **`proxy-2`**     | Proxmox Server VM  | Headless KVM guest (VM `50004`, `pve-aix1pro`)      | HA peer of `proxy-1` (Nginx + `keepalived` VIP + ACME)          | [`hosts/server/proxy-2`](./hosts/server/proxy-2/)       |
+| **`runner`**      | Proxmox Server VM  | Headless KVM guest (VM `50030`, `home.arpa`)        | Podman + Docker socket, native `gitlab-runner`                  | [`hosts/runner`](./hosts/runner/)                       |
+| **`ssh-jump-1`**  | Proxmox Server VM  | Headless KVM guest (VM `50051`, `pve-n150`)         | HA primary WAN SSH bastion + `keepalived` VIP (`192.168.50.50`) | [`hosts/server/ssh-jump-1`](./hosts/server/ssh-jump-1/) |
+| **`ssh-jump-2`**  | Proxmox Server VM  | Headless KVM guest (VM `50052`, `pve-aix1pro`)      | HA peer of `ssh-jump-1` (`keepalived` VIP + shared host key)    | [`hosts/server/ssh-jump-2`](./hosts/server/ssh-jump-2/) |
+| **`unifi`**       | Proxmox Server VM  | Headless KVM guest (VM `1002`, `home.arpa`)         | Podman + `unifi-os-server` controller (`:11443`)                | [`hosts/unifi`](./hosts/unifi/)                         |
 
 ---
 
@@ -90,7 +91,11 @@ nrs
 
 # Build locally and deploy NixOS server VMs (defaults to all VMs; pass host names to filter)
 just deploy                           # All NixOS server VMs
-just deploy ssh-jump                  # Single host
+just deploy ssh-jump-1 ssh-jump-2     # Specific hosts
+
+# Connect to mini-pc-k8 over WAN via the HA ssh-jump bastion (from framework16)
+ssh k8-wan                            # ProxyJump via jump-home (VIP 192.168.50.50:2222 -> mini-pc-k8:22)
+ssh ssh-jump-1                        # Direct LAN admin shell on primary bastion (:22)
 
 # Format and lint code (Nix, Bash, C/C++, Just, Lua, Markdown, TOML via treefmt)
 just format

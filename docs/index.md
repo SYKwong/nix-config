@@ -99,5 +99,6 @@ just logs
 | **[`proxy-1`](/nix-config/hosts/)**     | Primary HA Reverse Proxy   | Proxmox KVM guest (VM `50003`, `pve-n150`)         | Shared `proxmox-vm` profile, `keepalived` VIP `192.168.50.2` (prio `150`), `nginx` + ACME   |
 | **[`proxy-2`](/nix-config/hosts/)**     | Secondary HA Reverse Proxy | Proxmox KVM guest (VM `50004`, `pve-aix1pro`)      | HA peer of `proxy-1`, `keepalived` VIP `192.168.50.2` (prio `100`), `nginx` + ACME          |
 | **[`runner`](/nix-config/hosts/)**      | GitLab Runner Build VM     | Proxmox KVM guest (VM `50030`, `home.arpa`)        | Shared `proxmox-vm` profile, Podman + Docker socket, native `gitlab-runner`                 |
-| **[`ssh-jump`](/nix-config/hosts/)**    | WAN SSH Bastion VM         | Proxmox KVM guest (VM `50217`, `home.arpa`)        | Shared `proxmox-vm` profile, two-port (`22`/`2222`) locked WAN SSH `ProxyJump` bastion      |
+| **[`ssh-jump-1`](/nix-config/hosts/)**  | Primary HA SSH Bastion VM  | Proxmox KVM guest (VM `50051`, `pve-n150`)         | Shared `proxmox-vm` profile, `keepalived` VIP `192.168.50.50` (prio `150`), shared host key |
+| **[`ssh-jump-2`](/nix-config/hosts/)**  | Secondary HA SSH Bastion   | Proxmox KVM guest (VM `50052`, `pve-aix1pro`)      | HA peer of `ssh-jump-1`, `keepalived` VIP `192.168.50.50` (prio `100`), shared host key     |
 | **[`unifi`](/nix-config/hosts/)**       | UniFi OS Controller VM     | Proxmox KVM guest (VM `1002`, `home.arpa`)         | Shared `proxmox-vm` profile, Podman + `unifi-os-server` (`:11443`)                          |
