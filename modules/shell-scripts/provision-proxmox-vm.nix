@@ -148,7 +148,7 @@ pkgs.writeShellApplication {
       local ifaces_json
       local detected_ip=""
 
-      log_info "Waiting for QEMU Guest Agent IPv4 on VM $vmid (up to 120s)..."
+      log_info "Waiting for QEMU Guest Agent IPv4 on VM $vmid (up to 120s)..." >&2
       for _ in $(seq 1 60); do
         if ifaces_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$proxmox_host" "qm guest cmd $vmid network-get-interfaces" 2>/dev/null); then
           detected_ip=$(
@@ -428,7 +428,7 @@ pkgs.writeShellApplication {
       printf '[dry-run] ssh-keyscan -t ecdsa "%s"\n' "$post_install_target"
     else
       if wait_for_ssh "$host@$post_install_target" "installed NixOS VM ($host)"; then
-        scanned_key=$(ssh-keyscan -t ecdsa "$post_install_target" 2>/dev/null | awk '{print $2 " " $3}' | head -n 1 || true)
+        scanned_key=$(ssh-keyscan -t ecdsa "$post_install_target" 2>/dev/null | awk '!/^#/ && NF >= 3 {print $2 " " $3; exit}' || true)
         if [ -n "$scanned_key" ]; then
           echo ""
           log_success "Scanned new ECDSA host key for '$host'. Add to secrets/keys.nix under keys.systems:"

@@ -10,7 +10,7 @@ let
   zoneName = routes.domain;
   wildcardRecord = "*.${zoneName}";
   wanDomains = builtins.attrNames (lib.filterAttrs (_: route: route.allowWan or false) routes.hosts);
-  proxyLanAddress = lib.head (lib.splitString "/" config.custom.proxmoxVm.network.address);
+  proxyLanAddress = "192.168.50.2";
 
   syncCloudflareLanWildcard = pkgs.writeShellApplication {
     name = "sync-cloudflare-lan-wildcard";

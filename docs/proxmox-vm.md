@@ -9,13 +9,13 @@ Headless homelab servers (`apps`, `proxy`, `runner`, `ssh-jump`, `unifi`) run as
 
 ## 1. Naming, VM ID & VLAN Conventions
 
-| Convention         | Rule                                       | Examples                                                          |
-| :----------------- | :----------------------------------------- | :---------------------------------------------------------------- |
-| **Role & Path**    | `role = "server"` → `hosts/server/<name>/` | `hosts/server/apps/default.nix`, `hosts/server/proxy/default.nix` |
-| **DNS Domain**     | `domain = "home.arpa"`                     | `apps.home.arpa`, `proxy.home.arpa`, `ssh-jump.home.arpa`         |
-| **VM ID Encoding** | `vlan * 1000 + last_octet`                 | `192.168.50.20` → `50020`, `192.168.1.2` → `1002`                 |
-| **Bridge & VLAN**  | `vmbr0` untagged for VLAN `1`; `tag=<id>`  | `unifi` (`1002`, untagged), `ssh-jump` (`50217`, `tag=50`)        |
-| **Storage Pools**  | `local-lvm` (VM/EFI disks), `local` (ISOs) | `local-lvm` VirtIO-SCSI `discard=on,iothread=1,ssd=1`             |
+| Convention         | Rule                                       | Examples                                                            |
+| :----------------- | :----------------------------------------- | :------------------------------------------------------------------ |
+| **Role & Path**    | `role = "server"` → `hosts/server/<name>/` | `hosts/server/apps/default.nix`, `hosts/server/proxy-1/default.nix` |
+| **DNS Domain**     | `domain = "home.arpa"`                     | `apps.home.arpa`, `proxy.home.arpa`, `ssh-jump.home.arpa`           |
+| **VM ID Encoding** | `vlan * 1000 + last_octet`                 | `192.168.50.20` → `50020`, `192.168.1.2` → `1002`                   |
+| **Bridge & VLAN**  | `vmbr0` untagged for VLAN `1`; `tag=<id>`  | `unifi` (`1002`, untagged), `ssh-jump` (`50217`, `tag=50`)          |
+| **Storage Pools**  | `local-lvm` (VM/EFI disks), `local` (ISOs) | `local-lvm` VirtIO-SCSI `discard=on,iothread=1,ssd=1`               |
 
 ---
 

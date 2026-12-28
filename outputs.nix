@@ -64,9 +64,16 @@ let
       extraModules = [ ];
     };
 
-    proxy = {
+    "proxy-1" = {
       role = "server";
-      username = "proxy";
+      username = "proxy-1";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
+    "proxy-2" = {
+      role = "server";
+      username = "proxy-2";
       domain = "home.arpa";
       extraModules = [ ];
     };

@@ -6,7 +6,14 @@ let
   appsServerKeys =
     userKeys ++ (if (agenixKeys.servers or { }) ? apps then [ agenixKeys.servers.apps ] else [ ]);
   proxyServerKeys =
-    userKeys ++ (if (agenixKeys.servers or { }) ? proxy then [ agenixKeys.servers.proxy ] else [ ]);
+    userKeys
+    ++
+      builtins.concatMap
+        (name: if (agenixKeys.servers or { }) ? ${name} then [ agenixKeys.servers.${name} ] else [ ])
+        [
+          "proxy-1"
+          "proxy-2"
+        ];
   runnerServerKeys =
     userKeys ++ (if (agenixKeys.servers or { }) ? runner then [ agenixKeys.servers.runner ] else [ ]);
 in

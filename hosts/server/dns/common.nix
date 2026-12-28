@@ -16,6 +16,8 @@ let
     "dns-2.home.arpa" = "192.168.1.11";
     "mini-pc-k8.home.arpa" = "192.168.1.30,192.168.1.31";
     "proxy.home.arpa" = proxyAddress;
+    "proxy-1.home.arpa" = "192.168.50.3";
+    "proxy-2.home.arpa" = "192.168.50.4";
     "pbs.home.arpa" = "192.168.50.9";
     "pve-n150.home.arpa" = "192.168.50.10";
     "pve-aix1pro.home.arpa" = "192.168.50.11";
