@@ -378,7 +378,7 @@ pkgs.writeShellApplication {
       fi
 
       log_info "Creating VM $vmid ($host) on $proxmox_host..."
-      run_proxmox "qm create $vmid --name '$host' --ostype l26 --machine q35 --bios ovmf --scsihw virtio-scsi-single --cpu '$cpu_type' --sockets 1 --cores $cores --memory $effective_install_memory --agent enabled=1 --serial0 socket --onboot 1 --net0 '$net0_arg'"
+      run_proxmox "qm create $vmid --name '$host' --ostype l26 --machine q35 --bios ovmf --scsihw virtio-scsi-single --cpu '$cpu_type' --sockets 1 --cores $cores --memory $effective_install_memory --agent enabled=1 --watchdog model=i6300esb,action=reset --serial0 socket --onboot 1 --net0 '$net0_arg'"
       run_proxmox "qm set $vmid --efidisk0 '$storage:1,efitype=4m,pre-enrolled-keys=0'"
       run_proxmox "qm set $vmid --scsi0 '$storage:$disk_gb,discard=on,iothread=1,ssd=1'"
       run_proxmox "qm set $vmid --ide2 '$iso_storage:iso/$iso_name,media=cdrom' --boot 'order=ide2;scsi0'"

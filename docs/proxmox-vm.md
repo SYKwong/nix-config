@@ -32,7 +32,7 @@ Headless homelab servers (`apps`, `proxy`, `runner`, `ssh-jump`, `unifi`) run as
    };
    ```
 
-   Setting `role = "server"` automatically imports `modules/core/`, overlays, and `modules/profiles/proxmox-vm/` (VirtIO kernel modules, `systemd-networkd`, `qemu-guest-agent`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization for push CD, nightly HA-staggered (`04:00`/`04:20`/`04:40` + `10m`) `nixos-pending-reboot.timer`, and UEFI `ext4` Disko on `/dev/sda`).
+   Setting `role = "server"` automatically imports `modules/core/`, overlays, and `modules/profiles/proxmox-vm/` (VirtIO kernel modules, `systemd-networkd`, `qemu-guest-agent`, `i6300esb` hardware watchdog with `RuntimeWatchdogSec = 30s` + `panic=10`, serial console, `fstrim`, weekly GC, passwordless wheel `sudo`, `keys.ci.runnerDeployKey` SSH authorization for push CD, nightly HA-staggered (`04:00`/`04:20`/`04:40` + `10m`) `nixos-pending-reboot.timer`, and UEFI `ext4` Disko on `/dev/sda`).
 
 2. **Create `hosts/server/<name>/default.nix`:**
 

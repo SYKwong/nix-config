@@ -96,6 +96,7 @@ in
 
     boot = {
       growPartition = true;
+      kernelModules = [ "i6300esb" ];
       initrd.availableKernelModules = [
         "sd_mod"
         "sr_mod"
@@ -107,6 +108,8 @@ in
       kernelParams = [
         "console=tty1"
         "console=ttyS0,115200n8"
+        "panic=10"
+        "oops=panic"
       ];
     };
 
@@ -139,6 +142,11 @@ in
     users.users."${username}".openssh.authorizedKeys.keys = lib.optional (
       (keys.ci.runnerDeployKey or null) != null
     ) keys.ci.runnerDeployKey;
+
+    systemd.settings.Manager = {
+      RuntimeWatchdogSec = "30s";
+      RebootWatchdogSec = "2min";
+    };
 
     systemd.services.nixos-pending-reboot = {
       description = "Reboot server VM when booted and current system kernel, initrd, modules, firmware, or params differ";
