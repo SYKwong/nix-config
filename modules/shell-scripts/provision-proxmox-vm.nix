@@ -423,11 +423,16 @@ pkgs.writeShellApplication {
       run_proxmox "qm set $vmid --memory $memory"
     fi
 
+    post_install_user=$(
+      nix eval --no-write-lock-file --raw \
+        "$REPO#lib.hostInfo.\"$host\".username" 2>/dev/null || printf '%s' "$host"
+    )
+
     post_install_target="''${static_ip:-$host.home.arpa}"
     if [ "$dry_run" = true ]; then
       printf '[dry-run] ssh-keyscan -t ecdsa "%s"\n' "$post_install_target"
     else
-      if wait_for_ssh "$host@$post_install_target" "installed NixOS VM ($host)"; then
+      if wait_for_ssh "$post_install_user@$post_install_target" "installed NixOS VM ($host)"; then
         scanned_key=$(ssh-keyscan -t ecdsa "$post_install_target" 2>/dev/null | awk '!/^#/ && NF >= 3 {print $2 " " $3; exit}' || true)
         if [ -n "$scanned_key" ]; then
           echo ""
@@ -435,7 +440,7 @@ pkgs.writeShellApplication {
           printf '  "%s" = "%s";\n' "$host" "$scanned_key"
         fi
       else
-        log_warn "VM did not answer SSH on $host@$post_install_target within 120s; check Proxmox console and run 'ssh-keyscan -t ecdsa $post_install_target' manually."
+        log_warn "VM did not answer SSH on $post_install_user@$post_install_target within 120s; check Proxmox console and run 'ssh-keyscan -t ecdsa $post_install_target' manually."
       fi
     fi
 
