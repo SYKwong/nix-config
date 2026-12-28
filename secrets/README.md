@@ -25,6 +25,7 @@ secrets/
 | :------------------------- | :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | `atuin-credentials.age`    | `/run/agenix/atuin-credentials`        | Fleet-wide (`modules/secrets/default.nix`, `0400` user-owned) — Atuin sync & 24-word key                                            |
 | `attic-netrc.age`          | `/run/agenix/attic-netrc`              | Workstations (`modules/secrets/default.nix`, `0440` `root:users`) — Read-only Attic pull JWT (`cache.kyle-kwong.com/homelab`)       |
+| `attic-push-token.age`     | `/run/agenix/attic-push-token`         | Workstations (`modules/secrets/default.nix`, `0400` root-only) — Scoped Attic push+pull JWT for `attic-push` (`homelab` cache)      |
 | `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                             |
 | `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`)             |
 | `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens                     |

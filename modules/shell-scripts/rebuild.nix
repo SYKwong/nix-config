@@ -57,6 +57,11 @@ pkgs.writeShellApplication {
 
     log_success "Boot entry created successfully."
 
+    if [ -r /run/agenix/attic-push-token ] && [ -x /run/current-system/sw/bin/attic-push ]; then
+      log_info "Queuing background push to Attic cache (homelab)..."
+      /run/current-system/sw/bin/attic-push --background /nix/var/nix/profiles/system || true
+    fi
+
     # Antigravity CLI overwrites settings.json at runtime, causing Home Manager
     # to create a .backup on activation. Remove any stale backup to prevent
     # Home Manager from aborting with collision errors on subsequent rebuilds.

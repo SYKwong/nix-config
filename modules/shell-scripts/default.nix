@@ -184,6 +184,7 @@ let
 
   scripts = {
     inherit rebuild;
+    attic-push = import ./attic-push.nix common;
     deploy-nixos-hosts = import ./deploy-nixos-hosts.nix common;
     post-install = import ./post-install.nix common;
     provision-proxmox-lxc = import ./provision-proxmox-lxc.nix common;

@@ -289,6 +289,7 @@ pkgs.writeShellApplication {
       log_info "Building NixOS configurations for: ''${build_hosts[*]}..."
       nix build --no-link --keep-going "''${nix_build_installables[@]}" || true
 
+      built_store_paths=()
       for idx in "''${!build_hosts[@]}"; do
         target="''${build_hosts[$idx]}"
         store_path="''${build_store_paths[$idx]}"
@@ -300,6 +301,8 @@ pkgs.writeShellApplication {
           continue
         fi
 
+        built_store_paths+=("$store_path")
+
         if [ "$noninteractive_root" = "yes" ]; then
           parallel_deploy_hosts+=("$target")
           parallel_deploy_store_paths+=("$store_path")
@@ -308,6 +311,10 @@ pkgs.writeShellApplication {
           interactive_deploy_store_paths+=("$store_path")
         fi
       done
+
+      if [ "''${#built_store_paths[@]}" -gt 0 ] && [ -x /run/current-system/sw/bin/attic-push ]; then
+        sudo -n /run/current-system/sw/bin/attic-push --background "''${built_store_paths[@]}" 2>/dev/null || true
+      fi
     fi
 
     if [ "''${#parallel_deploy_hosts[@]}" -eq 1 ]; then

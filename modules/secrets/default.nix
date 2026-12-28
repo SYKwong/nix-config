@@ -1,4 +1,4 @@
-{ username, ... }:
+{ lib, username, ... }:
 
 {
   age.secrets = {
@@ -13,6 +13,14 @@
       owner = "root";
       group = "users";
       mode = "0440";
+    };
+  }
+  // lib.optionalAttrs (builtins.pathExists ../../secrets/attic-push-token.age) {
+    attic-push-token = {
+      file = ../../secrets/attic-push-token.age;
+      owner = "root";
+      group = "root";
+      mode = "0400";
     };
   };
 }

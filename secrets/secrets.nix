@@ -22,6 +22,7 @@ in
   "ssh-jump-fw16.age".publicKeys = allKeys;
   "atuin-credentials.age".publicKeys = allKeys;
   "attic-netrc.age".publicKeys = allKeys;
+  "attic-push-token.age".publicKeys = allKeys;
   "apps-glance.age".publicKeys = appsServerKeys;
   "apps-glance-services.age".publicKeys = appsServerKeys;
   "proxy-cloudflare.age".publicKeys = proxyServerKeys;

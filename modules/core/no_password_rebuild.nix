@@ -11,6 +11,10 @@
         users = [ username ];
         commands = [
           {
+            command = "/run/current-system/sw/bin/attic-push";
+            options = [ "NOPASSWD" ];
+          }
+          {
             command = "/run/current-system/sw/bin/rebuild";
             options = [ "NOPASSWD" ];
           }
