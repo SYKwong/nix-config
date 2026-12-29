@@ -33,7 +33,7 @@ nix-config/
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
 ├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, format-md, check, eval, build-iso, provision-vm, provision-lxc, setup-pve-node, wallpaper, rekey, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
-├── .gitlab/                    # GitLab CI helper scripts (policy-check.py blocking MR gate, ai-review.py local-LLM review & triage)
+├── .gitlab/                    # GitLab CI helper scripts (policy-check.py blocking MR gate, ai-review.py MR review & triage, monthly-audit.py overnight repo audit)
 ├── .gitlab-ci.yml              # Primary GitLab CI/CD pipeline (verify-flake, policy-check, ai-review, deploy-servers, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
 │

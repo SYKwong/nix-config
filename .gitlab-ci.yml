@@ -388,6 +388,21 @@ format-markdown-mr:
         -o merge_request.assignee_id="$GITLAB_USER_ID" \
         -o merge_request.squash=true
 
+monthly-audit:
+  extends: .ai-review-base
+  stage: maintenance
+  timeout: 2 hours
+  variables:
+    AI_ENABLE_THINKING: "true"
+    AI_MAX_TOKENS: "4096"
+    AI_TIMEOUT_SECONDS: "600"
+  rules:
+    - if: '$RUN_MONTHLY_AUDIT == "true"'
+      when: on_success
+    - when: never
+  script:
+    - python3 .gitlab/monthly-audit.py
+
 create-weekly-stable:
   stage: stable
   image: alpine:latest
