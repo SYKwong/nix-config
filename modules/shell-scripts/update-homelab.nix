@@ -320,8 +320,24 @@ pkgs.writeShellApplication {
       fi
     }
 
+    drain_gitlab_runner_if_applicable() {
+      local target_name="$1"
+      if [ "$target_name" != "runner" ]; then
+        return 0
+      fi
+
+      log_info "Draining active CI jobs on runner (waiting for gitlab-runner graceful stop)..."
+      ssh -n -o BatchMode=yes -o ConnectTimeout=5 runner \
+        'if systemctl is-active --quiet gitlab-runner.service; then sudo -n systemctl stop gitlab-runner.service; fi'
+    }
+
     reboot_single_host() {
       local host="$1"
+
+      if ! drain_gitlab_runner_if_applicable "$host"; then
+        log_error "Failed to gracefully drain gitlab-runner on $host; aborting reboot."
+        return 1
+      fi
 
       log_info "Rebooting $host..."
       if ! ssh -t -o ConnectTimeout=5 "$host" \
@@ -335,6 +351,10 @@ pkgs.writeShellApplication {
 
     reboot_single_host_batch() {
       local host="$1"
+
+      if ! drain_gitlab_runner_if_applicable "$host"; then
+        return 1
+      fi
 
       ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" \
         'if [ "$(id -u)" -eq 0 ]; then systemd-run --quiet --on-active=1s systemctl reboot; elif sudo -n true 2>/dev/null; then sudo -n systemd-run --quiet --on-active=1s systemctl reboot; else exit 42; fi'
@@ -645,6 +665,11 @@ pkgs.writeShellApplication {
       local guest_type="$2"
       local vmid="$3"
       local guest_name="$4"
+
+      if ! drain_gitlab_runner_if_applicable "$guest_name"; then
+        log_error "Failed to gracefully drain gitlab-runner on $guest_name; aborting shutdown."
+        return 1
+      fi
 
       log_info "Shutting down non-migratable $guest_type $vmid ($guest_name) on $host..."
       if [ "$guest_type" = "qemu" ]; then

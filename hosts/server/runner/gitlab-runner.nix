@@ -106,6 +106,9 @@ in
       RuntimeDirectory = [ "gitlab-runner" ];
       RuntimeDirectoryMode = "0700";
       ExecStartPre = lib.mkAfter [ "${installRunnerCredentials}" ];
+      KillSignal = "SIGQUIT";
+      KillMode = "process";
+      TimeoutStopSec = "30min";
     };
   };
 
