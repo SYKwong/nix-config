@@ -165,6 +165,20 @@ verify-flake:
   before_script:
     - apk add --no-cache git
 
+policy-check:
+  stage: test
+  image: python:3.12-alpine
+  allow_failure: false
+  timeout: 5 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
+      when: never
+    - when: on_success
+  before_script:
+    - apk add --no-cache git
+  script:
+    - python3 .gitlab/policy-check.py
+
 ai-review:
   extends: .ai-review-base
   rules:

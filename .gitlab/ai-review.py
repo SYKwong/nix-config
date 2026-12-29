@@ -89,7 +89,20 @@ def read_repo_guidelines() -> str:
     return truncate_text(agents_path.read_text(encoding="utf-8"), MAX_AGENTS_CHARS, "AGENTS.md")
 
 
-def build_review_messages(base_ref: str) -> tuple[str, str]:
+def run_policy_checks(base_ref: str) -> str:
+    script_path = Path(".gitlab/policy-check.py")
+    if not script_path.is_file():
+        return ""
+    completed = subprocess.run(
+        [sys.executable, str(script_path), "--base-ref", base_ref, "--format", "markdown"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.stdout.strip()
+
+
+def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str]:
     diff_stat = run_git(["diff", "--stat", f"{base_ref}...HEAD"], check=False).strip()
     diff_body = run_git(
         ["diff", f"{base_ref}...HEAD", "--", ".", ":!flake.lock", ":!*.age"],
@@ -125,6 +138,8 @@ def build_review_messages(base_ref: str) -> tuple[str, str]:
         user_parts.append(f"MR Description:\n{truncate_text(mr_description, 4000, 'description')}")
     if diff_stat:
         user_parts.append(f"Diff Stat:\n```\n{diff_stat}\n```")
+    if policy_summary:
+        user_parts.append(f"Deterministic Policy Check Output (already shown to the author):\n{policy_summary}")
     if diff_body:
         user_parts.append(
             f"Diff (excluding flake.lock and *.age):\n```diff\n{truncate_text(diff_body, MAX_INPUT_CHARS, 'diff')}\n```"
@@ -371,7 +386,7 @@ def comment_marker_for_mode(mode: str) -> str:
     return TRIAGE_MARKER if mode == "triage" else COMMENT_MARKER
 
 
-def format_comment(review_markdown: str, mode: str, model: str) -> str:
+def format_comment(review_markdown: str, mode: str, model: str, policy_summary: str = "") -> str:
     headings = {
         "flake-update": "AI Flake Update Summary",
         "triage": "AI CI Failure Triage",
@@ -389,7 +404,8 @@ def format_comment(review_markdown: str, mode: str, model: str) -> str:
         footer_parts.append(f"[CI Job]({job_url})")
 
     footer = " · ".join(footer_parts)
-    return f"{marker}\n## {heading}\n\n{review_markdown}\n\n---\n<sub>{footer}</sub>"
+    policy_block = f"### Policy Checks\n{policy_summary}\n\n" if policy_summary else ""
+    return f"{marker}\n## {heading}\n\n{policy_block}{review_markdown}\n\n---\n<sub>{footer}</sub>"
 
 
 def resolve_mode(requested_mode: str, dix_diff_path: Path) -> str:
@@ -454,13 +470,15 @@ def main() -> int:
     mode = resolve_mode(args.mode, args.dix_diff)
     base_ref = resolve_base_ref(args.base_ref)
 
+    policy_summary = ""
     try:
         if mode == "flake-update":
             system_prompt, user_prompt = build_flake_update_messages(base_ref, args.dix_diff)
         elif mode == "triage":
             system_prompt, user_prompt = build_triage_messages(base_ref, args.log_file, args.failed_job)
         else:
-            system_prompt, user_prompt = build_review_messages(base_ref)
+            policy_summary = run_policy_checks(base_ref)
+            system_prompt, user_prompt = build_review_messages(base_ref, policy_summary)
     except (urllib.error.URLError, RuntimeError) as error:
         print(f"==> [WARN] Failed to gather context for '{mode}': {error}", file=sys.stderr)
         return 1
@@ -487,7 +505,7 @@ def main() -> int:
         print(f"==> [WARN] Local AI request failed: {error}", file=sys.stderr)
         return 1
 
-    comment_body = format_comment(review_markdown, mode, model)
+    comment_body = format_comment(review_markdown, mode, model, policy_summary)
     print("\n" + comment_body + "\n")
 
     if args.dry_run:
