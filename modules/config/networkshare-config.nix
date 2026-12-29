@@ -19,6 +19,13 @@ let
       port = nfsPort;
       device = "${truenasHost}:/mnt/NAS/media";
     }
+    {
+      name = "nfs-images";
+      mountPath = "/mnt/images";
+      address = truenasHost;
+      port = nfsPort;
+      device = "${truenasHost}:/mnt/apps/images";
+    }
   ];
 
   mkNfsFileSystem = extraOptions: share: {
