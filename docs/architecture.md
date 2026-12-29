@@ -31,7 +31,7 @@ graph TD
 nix-config/
 ├── flake.nix                   # Flake input definitions and lockfile reference
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
-├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, check, eval, build-iso, provision-vm, provision-lxc, setup-pve-node, wallpaper, rekey, sync, timers, logs)
+├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, format-md, check, eval, build-iso, provision-vm, provision-lxc, setup-pve-node, wallpaper, rekey, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
 ├── .gitlab/                    # GitLab CI helper scripts (policy-check.py blocking MR gate, ai-review.py local-LLM review & triage)
 ├── .gitlab-ci.yml              # Primary GitLab CI/CD pipeline (verify-flake, policy-check, ai-review, deploy-servers, update bots, stable tags, notify-docs)

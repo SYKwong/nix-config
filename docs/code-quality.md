@@ -22,8 +22,9 @@ just format
 - **C / C++**: Formatted using `clang-format`.
 - **Just**: Formatted using `just --fmt`.
 - **Lua**: Formatted using `stylua`.
-- **Markdown**: Formatted using `prettier` (`*.md`).
 - **TOML**: Formatted using `toml-sort`.
+
+**Markdown (`*.md`)** is intentionally decoupled from `nix fmt` so feature MRs stay free of Prettier table/list reformatting noise. Run `just format-md` on demand, or let the scheduled `format-markdown-mr` CI job (`RUN_MD_FORMAT=true`) open an auto-merging cleanup MR.
 
 > [!NOTE]
 > Auto-generated `hardware-configuration.nix` files are exempt from manual edits. Formatters and linters automatically skip or ignore auto-generated hardware configurations.

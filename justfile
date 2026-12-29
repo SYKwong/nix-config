@@ -13,9 +13,13 @@ boot:
 deploy *args:
     deploy-nixos-hosts {{ args }}
 
-# Format and lint repository via treefmt-nix
+# Format and lint repository code via treefmt-nix
 format:
     nix fmt
+
+# Format Markdown files on demand via pinned prettier
+format-md:
+    nix run --inputs-from . nixpkgs#prettier -- --write "**/*.md"
 
 # Run formatting checks and verify flake evaluation
 check:

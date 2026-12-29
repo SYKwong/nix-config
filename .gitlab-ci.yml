@@ -184,7 +184,7 @@ ai-review:
   rules:
     - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
       when: never
-    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(flake-update-|wallpaper-update-)/'
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(flake-update-|wallpaper-update-|docs-format-)/'
       when: never
     - if: '$CI_MERGE_REQUEST_TITLE =~ /^(Draft:|WIP:|\[Draft\])/i'
       when: manual
@@ -324,6 +324,67 @@ update-flake-mr:
         -o merge_request.auto_merge \
         -o merge_request.remove_source_branch \
         -o merge_request.label="dependencies" \
+        -o merge_request.assignee_id="$GITLAB_USER_ID" \
+        -o merge_request.squash=true
+
+format-markdown-mr:
+  stage: maintenance
+  tags:
+    - nix
+  rules:
+    - if: $RUN_MD_FORMAT == "true"
+  before_script:
+    - git config --global user.email "ci-bot@gitlab.com"
+    - git config --global user.name "Markdown Format Bot"
+    - git remote set-url origin "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+  script:
+    - |
+      nix run --inputs-from . nixpkgs#prettier -- --write "**/*.md"
+      if git diff --quiet; then
+        echo "All Markdown files are already formatted. Skipping MR creation."
+        exit 0
+      fi
+
+      git ls-remote --heads origin 'refs/heads/docs-format-*' > remote_heads.txt
+      if [ -s remote_heads.txt ]; then
+        while read -r _ REF; do
+          [ -z "$REF" ] && continue
+          REMOTE_BRANCH="${REF#refs/heads/}"
+          echo "Checking existing docs-format branch: $REMOTE_BRANCH"
+          git fetch --depth 1 origin "$REF":refs/remotes/origin/"$REMOTE_BRANCH" >/dev/null 2>&1 || true
+          if git diff --quiet "origin/$REMOTE_BRANCH"; then
+            echo "Existing open branch '$REMOTE_BRANCH' already has identical Markdown formatting. Skipping MR creation."
+            rm -f remote_heads.txt
+            exit 0
+          fi
+        done < remote_heads.txt
+      fi
+      rm -f remote_heads.txt
+
+      BRANCH_NAME="docs-format-$(date +%Y-%m-%d)"
+      git checkout -b "$BRANCH_NAME"
+      CHANGED_FILES=$(git diff --name-only)
+      SUMMARY="- ${CHANGED_FILES//$'\n'/\\n- }"
+
+      git add -u
+      git commit -m "style(docs): format markdown files with prettier"
+
+      git ls-remote --heads origin 'refs/heads/docs-format-*' | while read -r _ REF; do
+        REMOTE_BRANCH="${REF#refs/heads/}"
+        if [ -n "$REMOTE_BRANCH" ] && [ "$REMOTE_BRANCH" != "$BRANCH_NAME" ]; then
+          echo "Deleting stale remote branch ${REMOTE_BRANCH}..."
+          git push origin --delete "$REMOTE_BRANCH" >/dev/null 2>&1 || true
+        fi
+      done
+
+      git push -f origin "$BRANCH_NAME" \
+        -o merge_request.create \
+        -o merge_request.target="$CI_DEFAULT_BRANCH" \
+        -o merge_request.title="style(docs): format markdown files with prettier ($(date +%Y-%m-%d))" \
+        -o merge_request.description="Formatted Markdown files:\n$SUMMARY" \
+        -o merge_request.auto_merge \
+        -o merge_request.remove_source_branch \
+        -o merge_request.label="documentation" \
         -o merge_request.assignee_id="$GITLAB_USER_ID" \
         -o merge_request.squash=true
 
