@@ -69,8 +69,12 @@ def strip_ansi(text: str) -> str:
 
 
 def strip_thinking_blocks(content: str) -> str:
-    cleaned = re.sub(r"<think>.*?</think>\s*", "", content, flags=re.DOTALL)
-    return cleaned.strip()
+    stripped = content.lstrip()
+    if stripped.startswith("<think>"):
+        if "</think>" in stripped:
+            return stripped.rsplit("</think>", 1)[1].strip()
+        return ""
+    return re.sub(r"<think>.*?</think>\s*", "", content, flags=re.DOTALL).strip()
 
 
 def resolve_base_ref(explicit_base_ref: str | None) -> str:
@@ -208,7 +212,7 @@ def extract_inline_comments(
 def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str, dict[str, set[int]]]:
     diff_stat = run_git(["diff", "--stat", f"{base_ref}...HEAD"], check=False).strip()
     raw_diff = run_git(
-        ["diff", f"{base_ref}...HEAD", "--", ".", ":!flake.lock", ":!*.age"],
+        ["diff", "-U30", f"{base_ref}...HEAD", "--", ".", ":!flake.lock", ":!*.age"],
         check=False,
     ).strip()
 
@@ -227,14 +231,17 @@ def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str,
         "(use **High** for self-contained diffs with clear behavior, **Medium** when cross-file or runtime context is unseen, "
         "and **Low** if the diff was truncated or depends heavily on external/hardware state).",
         "### Summary\n2-4 short bullets describing what changed.",
-        "### Findings\nConcrete bugs, NixOS/systemd/firewall/CI pitfalls, convention violations, or missing documentation updates. "
-        "Cite exact file paths. Skip style nitpicks and praise. If there are no real issues, write `No issues found.`",
+        "### Findings\nOnly report concrete, high-confidence bugs, broken logic, security/firewall/systemd pitfalls, or convention violations "
+        "directly proven by the diff. Cite exact file paths. "
+        "NEVER speculate about unseen code (such as inherited YAML templates via `extends:`, helpers defined outside the diff, or runtime availability), "
+        "NEVER guess Nix/systemd/regex semantics you are not 100% certain of, and skip style nitpicks, future-proofing advice, and praise. "
+        "Reporting `No issues found.` is strongly preferred over weak, speculative, or low-confidence findings.",
         "### Verification\n1-2 targeted commands or runtime checks worth verifying (omit section if nothing non-obvious).",
-        "If (and only if) you have high-confidence, actionable bug/fix findings tied to specific `L<num>:` lines in the diff, "
+        "If (and only if) you have high-confidence, provable bug/fix findings tied to specific `L<num>:` lines in the diff, "
         "append a single fenced block at the very end using the exact language tag `ai-inline-json` containing a JSON array of objects:\n"
         '```ai-inline-json\n[{"path": "relative/path", "line": 42, "body": "Concise issue explanation.", "suggestion": "optional exact replacement for that single line"}]\n```\n'
-        "Rules for `ai-inline-json`: omit the block if there are no concrete line-specific bugs; `line` must be an exact `L<num>:` integer from the diff; "
-        "only set `suggestion` when you are 100% sure of the exact single-line replacement (preserving indentation), otherwise omit `suggestion` or set it to `\"\"`.",
+        "Rules for `ai-inline-json`: omit the block if there are no provable line-specific bugs; `line` must be an exact `L<num>:` integer from the diff; "
+        "only set `suggestion` when you are 100% sure of the exact single-line replacement (preserving indentation and semantics), otherwise omit `suggestion` or set it to `\"\"`.",
         "Be direct and brief; never repeat the diff verbatim.",
     ]
     if guidelines:
@@ -322,6 +329,7 @@ def call_local_llm(
         method="POST",
     )
     chunks: list[str] = []
+    finish_reason = ""
     with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
         for raw_line in response:
             line = raw_line.decode("utf-8", errors="replace").strip()
@@ -337,14 +345,33 @@ def call_local_llm(
             choices = event.get("choices") or []
             if not choices:
                 continue
+            if choices[0].get("finish_reason"):
+                finish_reason = str(choices[0]["finish_reason"])
             delta = choices[0].get("delta") or {}
             text = delta.get("content")
             if text:
                 chunks.append(text)
 
     cleaned = strip_thinking_blocks("".join(chunks))
-    if not cleaned:
-        raise RuntimeError("Local LLM returned an empty response.")
+    looks_incomplete = not cleaned or finish_reason == "length" or "### " not in cleaned
+    if looks_incomplete:
+        if enable_thinking:
+            print(
+                f"==> [WARN] Thinking output incomplete (len={len(cleaned)}, finish_reason={finish_reason or 'unknown'}); "
+                "retrying with thinking disabled...",
+                file=sys.stderr,
+            )
+            return call_local_llm(
+                api_url,
+                model,
+                timeout_seconds,
+                max_tokens,
+                False,
+                system_prompt,
+                user_prompt,
+            )
+        if not cleaned:
+            raise RuntimeError(f"Local LLM returned an empty response (finish_reason={finish_reason or 'unknown'}).")
     return cleaned
 
 

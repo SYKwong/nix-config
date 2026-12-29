@@ -1,5 +1,6 @@
 default:
   timeout: 30 minutes
+  interruptible: true
 
 variables:
   FF_USE_FASTZIP: "true"
@@ -162,6 +163,8 @@ verify-flake:
   variables:
     AI_API_URL: "http://ai.home.arpa:8080/v1/chat/completions"
     AI_MODEL: "qwen4"
+    AI_ENABLE_THINKING: "true"
+    AI_MAX_TOKENS: "6144"
   before_script:
     - apk add --no-cache git
 
@@ -219,6 +222,7 @@ ai-triage-mr:
 deploy-servers:
   stage: deploy
   timeout: 60 minutes
+  interruptible: false
   resource_group: deploy-servers
   tags:
     - nix
@@ -256,6 +260,7 @@ ai-triage-deploy:
 
 update-flake-mr:
   stage: maintenance
+  interruptible: false
   tags:
     - nix
   rules:
@@ -329,6 +334,7 @@ update-flake-mr:
 
 format-markdown-mr:
   stage: maintenance
+  interruptible: false
   tags:
     - nix
   rules:
@@ -394,7 +400,7 @@ monthly-audit:
   timeout: 2 hours
   variables:
     AI_ENABLE_THINKING: "true"
-    AI_MAX_TOKENS: "4096"
+    AI_MAX_TOKENS: "6144"
     AI_TIMEOUT_SECONDS: "600"
   rules:
     - if: '$RUN_MONTHLY_AUDIT == "true"'
@@ -405,6 +411,7 @@ monthly-audit:
 
 create-weekly-stable:
   stage: stable
+  interruptible: false
   image: alpine:latest
 
   rules:
@@ -442,6 +449,7 @@ create-weekly-stable:
 
 notify-docs:
   stage: maintenance
+  interruptible: false
   image: curlimages/curl:latest
 
   rules:

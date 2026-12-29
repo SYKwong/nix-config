@@ -263,7 +263,7 @@ def build_repo_inventory(tracked_files: list[str]) -> str:
     justfile_path = Path("justfile")
     if justfile_path.is_file():
         for line in justfile_path.read_text(encoding="utf-8").splitlines():
-            match = re.match(r"^([a-zA-Z0-9_-]+)(?:\s+[^:]*)?:", line)
+            match = re.match(r"^([a-zA-Z0-9_-]+)(?:\s+[^:]*)?:(?!=)", line)
             if match:
                 just_recipes.append(match.group(1))
 
@@ -310,6 +310,11 @@ def pack_files_for_prompt(file_paths: list[str], budget_chars: int) -> tuple[str
 
 
 def strip_thinking_blocks(content: str) -> str:
+    stripped = content.lstrip()
+    if stripped.startswith("<think>"):
+        if "</think>" in stripped:
+            return stripped.rsplit("</think>", 1)[1].strip()
+        return ""
     return re.sub(r"<think>.*?</think>\s*", "", content, flags=re.DOTALL).strip()
 
 
@@ -340,6 +345,7 @@ def call_local_llm(
         method="POST",
     )
     chunks: list[str] = []
+    finish_reason = ""
     with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
         for raw_line in response:
             line = raw_line.decode("utf-8", errors="replace").strip()
@@ -355,6 +361,8 @@ def call_local_llm(
             choices = event.get("choices") or []
             if not choices:
                 continue
+            if choices[0].get("finish_reason"):
+                finish_reason = str(choices[0]["finish_reason"])
             delta = choices[0].get("delta") or {}
             text = delta.get("content")
             if text:
@@ -362,7 +370,22 @@ def call_local_llm(
 
     cleaned = strip_thinking_blocks("".join(chunks))
     if not cleaned:
-        raise RuntimeError("Local LLM returned an empty response.")
+        if enable_thinking:
+            print(
+                f"==> [WARN] Thinking exhausted max_tokens={max_tokens} (finish_reason={finish_reason or 'unknown'}) "
+                "before producing final content; retrying with thinking disabled...",
+                file=sys.stderr,
+            )
+            return call_local_llm(
+                api_url,
+                model,
+                timeout_seconds,
+                max_tokens,
+                False,
+                system_prompt,
+                user_prompt,
+            )
+        raise RuntimeError(f"Local LLM returned an empty response (finish_reason={finish_reason or 'unknown'}).")
     return cleaned
 
 
