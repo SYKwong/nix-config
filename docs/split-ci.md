@@ -182,7 +182,7 @@ To allow the automated installer ISO release workflow ([`.github/workflows/build
 
 ### 5. Local AI MR Comment Token (`GITLAB_AI_TOKEN`)
 
-The `ai-review`, `ai-review-flake-update`, `ai-triage-mr`, and `ai-triage-deploy` jobs (`.gitlab/ai-review.py`) query the local homelab LLM (`http://ai.home.arpa:8080/v1/chat/completions`, `qwen4`) and always print their output to the CI job log. To also fetch failed job traces for `on_failure` triage and post/update dedicated comments (`<!-- ai-review-bot -->` / `<!-- ai-triage-bot -->`) on each Merge Request:
+The `ai-review`, `ai-review-flake-update`, `ai-triage-mr`, and `ai-triage-deploy` jobs (`.gitlab/ai-review.py`) query the local homelab LLM (`http://ai.home.arpa:8080/v1/chat/completions`, `qwen4`) and always print their output to the CI job log. To also fetch failed job traces for `on_failure` triage and post/update dedicated comments (`<!-- ai-review-bot -->`, `<!-- ai-triage-bot -->`, and inline diff discussions with `suggestion` blocks) on each Merge Request:
 
 1. In GitLab (**Settings** → **Access Tokens**), create a **Project Access Token** (or Personal Access Token if on GitLab Free without project tokens) with role **Developer** and scope **`api`**.
 2. In **Settings** → **CI/CD** → **Variables**, add `GITLAB_AI_TOKEN` with **Masked** enabled and **Protected** unchecked (so it is exposed to MR pipelines).

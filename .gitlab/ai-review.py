@@ -9,10 +9,12 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 COMMENT_MARKER = "<!-- ai-review-bot -->"
 TRIAGE_MARKER = "<!-- ai-triage-bot -->"
+INLINE_MARKER_PREFIX = "<!-- ai-inline-bot:"
 DEFAULT_API_URL = "http://ai.home.arpa:8080/v1/chat/completions"
 DEFAULT_MODEL = "qwen4"
 DEFAULT_TIMEOUT_SECONDS = 300
@@ -20,7 +22,18 @@ DEFAULT_MAX_TOKENS = 2048
 MAX_INPUT_CHARS = 120_000
 MAX_TRACE_CHARS_PER_JOB = 40_000
 MAX_AGENTS_CHARS = 16_000
+MAX_INLINE_COMMENTS = 8
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\r")
+HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+INLINE_JSON_BLOCK_RE = re.compile(r"```ai-inline-json\s*(.*?)\s*```", flags=re.DOTALL)
+
+
+@dataclass
+class InlineComment:
+    path: str
+    line: int
+    body: str
+    suggestion: str = ""
 
 
 def run_git(arguments: list[str], check: bool = True) -> str:
@@ -102,16 +115,107 @@ def run_policy_checks(base_ref: str) -> str:
     return completed.stdout.strip()
 
 
-def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str]:
+def annotate_diff_with_line_numbers(raw_diff: str) -> tuple[str, dict[str, set[int]]]:
+    annotated_lines: list[str] = []
+    valid_new_lines: dict[str, set[int]] = {}
+    current_path = ""
+    current_new_line = 0
+
+    for line in raw_diff.splitlines():
+        if line.startswith("+++ b/"):
+            current_path = line[len("+++ b/") :]
+            valid_new_lines.setdefault(current_path, set())
+            annotated_lines.append(line)
+            continue
+        if line.startswith("+++ /dev/null"):
+            current_path = ""
+            annotated_lines.append(line)
+            continue
+        if line.startswith("--- ") or line.startswith("diff --git "):
+            annotated_lines.append(line)
+            continue
+
+        hunk_match = HUNK_HEADER_RE.match(line)
+        if hunk_match:
+            current_new_line = int(hunk_match.group(1))
+            annotated_lines.append(line)
+            continue
+
+        if current_path and current_new_line > 0:
+            if line.startswith("+"):
+                valid_new_lines[current_path].add(current_new_line)
+                annotated_lines.append(f"L{current_new_line}: {line}")
+                current_new_line += 1
+                continue
+            if line.startswith(" "):
+                valid_new_lines[current_path].add(current_new_line)
+                annotated_lines.append(f"L{current_new_line}: {line}")
+                current_new_line += 1
+                continue
+
+        annotated_lines.append(line)
+
+    return "\n".join(annotated_lines), valid_new_lines
+
+
+def extract_inline_comments(
+    markdown_text: str,
+    valid_new_lines: dict[str, set[int]],
+) -> tuple[str, list[InlineComment]]:
+    match = INLINE_JSON_BLOCK_RE.search(markdown_text)
+    if not match:
+        return markdown_text.strip(), []
+
+    cleaned_markdown = INLINE_JSON_BLOCK_RE.sub("", markdown_text).strip()
+    raw_json = match.group(1).strip()
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError as error:
+        print(f"==> [WARN] Ignoring malformed ai-inline-json block: {error}", file=sys.stderr)
+        return cleaned_markdown, []
+
+    if not isinstance(parsed, list):
+        return cleaned_markdown, []
+
+    comments: list[InlineComment] = []
+    seen_targets: set[tuple[str, int]] = set()
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        path = str(item.get("path") or "").strip().removeprefix("./").removeprefix("b/")
+        body = str(item.get("body") or "").strip()
+        suggestion = str(item.get("suggestion") or "").rstrip("\n")
+        try:
+            line = int(item.get("line"))
+        except (TypeError, ValueError):
+            continue
+
+        if not path or not body:
+            continue
+        if line not in valid_new_lines.get(path, set()):
+            continue
+        if (path, line) in seen_targets:
+            continue
+
+        seen_targets.add((path, line))
+        comments.append(InlineComment(path=path, line=line, body=body, suggestion=suggestion))
+        if len(comments) >= MAX_INLINE_COMMENTS:
+            break
+
+    return cleaned_markdown, comments
+
+
+def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str, dict[str, set[int]]]:
     diff_stat = run_git(["diff", "--stat", f"{base_ref}...HEAD"], check=False).strip()
-    diff_body = run_git(
+    raw_diff = run_git(
         ["diff", f"{base_ref}...HEAD", "--", ".", ":!flake.lock", ":!*.age"],
         check=False,
     ).strip()
 
-    if not diff_body and not diff_stat:
-        return "", ""
+    if not raw_diff and not diff_stat:
+        return "", "", {}
 
+    annotated_diff, valid_new_lines = annotate_diff_with_line_numbers(raw_diff)
     mr_title = os.environ.get("CI_MERGE_REQUEST_TITLE", "").strip()
     mr_description = os.environ.get("CI_MERGE_REQUEST_DESCRIPTION", "").strip()
     guidelines = read_repo_guidelines()
@@ -126,6 +230,11 @@ def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str]
         "### Findings\nConcrete bugs, NixOS/systemd/firewall/CI pitfalls, convention violations, or missing documentation updates. "
         "Cite exact file paths. Skip style nitpicks and praise. If there are no real issues, write `No issues found.`",
         "### Verification\n1-2 targeted commands or runtime checks worth verifying (omit section if nothing non-obvious).",
+        "If (and only if) you have high-confidence, actionable bug/fix findings tied to specific `L<num>:` lines in the diff, "
+        "append a single fenced block at the very end using the exact language tag `ai-inline-json` containing a JSON array of objects:\n"
+        '```ai-inline-json\n[{"path": "relative/path", "line": 42, "body": "Concise issue explanation.", "suggestion": "optional exact replacement for that single line"}]\n```\n'
+        "Rules for `ai-inline-json`: omit the block if there are no concrete line-specific bugs; `line` must be an exact `L<num>:` integer from the diff; "
+        "only set `suggestion` when you are 100% sure of the exact single-line replacement (preserving indentation), otherwise omit `suggestion` or set it to `\"\"`.",
         "Be direct and brief; never repeat the diff verbatim.",
     ]
     if guidelines:
@@ -140,12 +249,13 @@ def build_review_messages(base_ref: str, policy_summary: str) -> tuple[str, str]
         user_parts.append(f"Diff Stat:\n```\n{diff_stat}\n```")
     if policy_summary:
         user_parts.append(f"Deterministic Policy Check Output (already shown to the author):\n{policy_summary}")
-    if diff_body:
+    if annotated_diff:
         user_parts.append(
-            f"Diff (excluding flake.lock and *.age):\n```diff\n{truncate_text(diff_body, MAX_INPUT_CHARS, 'diff')}\n```"
+            "Diff with new-file line numbers (`L<num>:`, excluding flake.lock and *.age):\n```diff\n"
+            f"{truncate_text(annotated_diff, MAX_INPUT_CHARS, 'diff')}\n```"
         )
 
-    return "\n\n".join(system_parts), "\n\n".join(user_parts)
+    return "\n\n".join(system_parts), "\n\n".join(user_parts), valid_new_lines
 
 
 def build_flake_update_messages(base_ref: str, dix_diff_path: Path) -> tuple[str, str]:
@@ -345,6 +455,89 @@ def build_triage_messages(
     return system_prompt, "\n\n".join(user_parts)
 
 
+def format_inline_comment(comment: InlineComment) -> str:
+    marker = f"{INLINE_MARKER_PREFIX}{comment.path}:{comment.line} -->"
+    parts = [marker, comment.body]
+    if comment.suggestion:
+        parts.append(f"```suggestion:-0+0\n{comment.suggestion}\n```")
+    return "\n\n".join(parts)
+
+
+def post_inline_discussions(inline_comments: list[InlineComment]) -> None:
+    if not inline_comments:
+        return
+
+    token = os.environ.get("GITLAB_AI_TOKEN", "").strip()
+    api_base = os.environ.get("CI_API_V4_URL", "").strip()
+    project_id = os.environ.get("CI_PROJECT_ID", "").strip()
+    mr_iid = os.environ.get("CI_MERGE_REQUEST_IID", "").strip()
+
+    if not (token and api_base and project_id and mr_iid):
+        return
+
+    mr_url = f"{api_base}/projects/{project_id}/merge_requests/{mr_iid}"
+    mr_data = gitlab_api_request(mr_url, token, method="GET")
+    diff_refs = mr_data.get("diff_refs") if isinstance(mr_data, dict) else None
+    if not isinstance(diff_refs, dict):
+        print("==> [WARN] MR diff_refs unavailable; skipping inline discussions.", file=sys.stderr)
+        return
+
+    base_sha = diff_refs.get("base_sha")
+    start_sha = diff_refs.get("start_sha")
+    head_sha = diff_refs.get("head_sha")
+    if not (base_sha and start_sha and head_sha):
+        print("==> [WARN] Incomplete MR diff_refs SHAs; skipping inline discussions.", file=sys.stderr)
+        return
+
+    current_user = gitlab_api_request(f"{api_base}/user", token, method="GET")
+    current_user_id = current_user.get("id") if isinstance(current_user, dict) else None
+
+    discussions_url = f"{mr_url}/discussions"
+    existing_discussions = gitlab_api_request(f"{discussions_url}?per_page=100", token, method="GET")
+    existing_markers: set[str] = set()
+    if isinstance(existing_discussions, list):
+        for discussion in existing_discussions:
+            for note in discussion.get("notes") or []:
+                author_id = (note.get("author") or {}).get("id")
+                if current_user_id is not None and author_id != current_user_id:
+                    continue
+                body = note.get("body") or ""
+                if INLINE_MARKER_PREFIX in body:
+                    first_line = body.splitlines()[0].strip()
+                    existing_markers.add(first_line)
+
+    posted_count = 0
+    for comment in inline_comments:
+        marker = f"{INLINE_MARKER_PREFIX}{comment.path}:{comment.line} -->"
+        if marker in existing_markers:
+            continue
+
+        payload = {
+            "body": format_inline_comment(comment),
+            "position": {
+                "position_type": "text",
+                "base_sha": base_sha,
+                "start_sha": start_sha,
+                "head_sha": head_sha,
+                "old_path": comment.path,
+                "new_path": comment.path,
+                "new_line": comment.line,
+            },
+        }
+        try:
+            gitlab_api_request(discussions_url, token, method="POST", payload=payload)
+            posted_count += 1
+        except urllib.error.HTTPError as error:
+            details = error.read().decode("utf-8", errors="replace").strip()
+            print(
+                f"==> [WARN] Failed to post inline discussion on {comment.path}:{comment.line}: {error} ({details})",
+                file=sys.stderr,
+            )
+
+    if posted_count:
+        print(f"==> [OK] Posted {posted_count} inline diff comment(s).")
+
+
 def upsert_mr_comment(body: str, marker: str) -> None:
     token = os.environ.get("GITLAB_AI_TOKEN", "").strip()
     api_base = os.environ.get("CI_API_V4_URL", "").strip()
@@ -471,6 +664,7 @@ def main() -> int:
     base_ref = resolve_base_ref(args.base_ref)
 
     policy_summary = ""
+    valid_new_lines: dict[str, set[int]] = {}
     try:
         if mode == "flake-update":
             system_prompt, user_prompt = build_flake_update_messages(base_ref, args.dix_diff)
@@ -478,7 +672,7 @@ def main() -> int:
             system_prompt, user_prompt = build_triage_messages(base_ref, args.log_file, args.failed_job)
         else:
             policy_summary = run_policy_checks(base_ref)
-            system_prompt, user_prompt = build_review_messages(base_ref, policy_summary)
+            system_prompt, user_prompt, valid_new_lines = build_review_messages(base_ref, policy_summary)
     except (urllib.error.URLError, RuntimeError) as error:
         print(f"==> [WARN] Failed to gather context for '{mode}': {error}", file=sys.stderr)
         return 1
@@ -492,7 +686,7 @@ def main() -> int:
         f"(model: {model}, max_tokens: {max_tokens}, thinking: {enable_thinking})..."
     )
     try:
-        review_markdown = call_local_llm(
+        raw_markdown = call_local_llm(
             api_url,
             model,
             timeout_seconds,
@@ -505,8 +699,19 @@ def main() -> int:
         print(f"==> [WARN] Local AI request failed: {error}", file=sys.stderr)
         return 1
 
+    inline_comments: list[InlineComment] = []
+    if mode == "review":
+        review_markdown, inline_comments = extract_inline_comments(raw_markdown, valid_new_lines)
+    else:
+        review_markdown = raw_markdown
+
     comment_body = format_comment(review_markdown, mode, model, policy_summary)
     print("\n" + comment_body + "\n")
+
+    if inline_comments:
+        print(f"==> [INFO] Extracted {len(inline_comments)} inline diff comment(s):")
+        for comment in inline_comments:
+            print(f"\n--- {comment.path}:{comment.line} ---\n{format_inline_comment(comment)}\n")
 
     if args.dry_run:
         print("==> [INFO] Dry-run enabled; skipping GitLab API call.")
@@ -514,6 +719,8 @@ def main() -> int:
 
     try:
         upsert_mr_comment(comment_body, comment_marker_for_mode(mode))
+        if mode == "review" and inline_comments:
+            post_inline_discussions(inline_comments)
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace").strip()
         print(f"==> [WARN] Failed to post GitLab MR comment: {error} ({details})", file=sys.stderr)
