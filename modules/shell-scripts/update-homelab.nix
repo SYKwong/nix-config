@@ -28,6 +28,7 @@ pkgs.writeShellApplication {
     pkgs.coreutils
     pkgs.gawk
     pkgs.jq
+    pkgs.libnotify
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
@@ -74,6 +75,7 @@ pkgs.writeShellApplication {
       -i,  --interactive  Prompt [y/N] before applying updates to each host
       -r,  --reboot       Reboot-only mode: reboot the specified host(s); drains Proxmox hypervisors (live-migrates + restores on same-vendor peers; cold-migrates without restore across CPU vendors; shuts down no-migrate/ha guests; cannot be combined with other flags)
       -ra, --reboot-all   Reboot-only mode: reboot all default hosts with a pending reboot (guest VMs in parallel, then Proxmox hypervisors rolling one-by-one with vendor-aware drain)
+      --inline            Run directly in the current terminal instead of background + live notifications
       -h,  --help         Show this help message
 
     Examples:
@@ -83,6 +85,62 @@ pkgs.writeShellApplication {
       update-homelab -r pve-n150              # Drain, reboot, and restore pve-n150
       update-homelab -ra                      # Reboot pending guests in parallel, then rolling-reboot pending hypervisors
     EOF
+    }
+
+    summarize_hosts() {
+      local count="$#"
+      local out=""
+      local shown=0
+      local host
+      if [ "$count" -eq 0 ]; then
+        return 0
+      fi
+      for host in "$@"; do
+        if [ "$shown" -ge 3 ]; then
+          break
+        fi
+        if [ -n "$out" ]; then
+          out="$out, $host"
+        else
+          out="$host"
+        fi
+        shown=$((shown + 1))
+      done
+      if [ "$count" -gt 3 ]; then
+        printf '%s (+%d more)' "$out" $((count - 3))
+      else
+        printf '%s' "$out"
+      fi
+    }
+
+    pluralize_hosts() {
+      if [ "$1" -eq 1 ]; then
+        printf '1 host'
+      else
+        printf '%d hosts' "$1"
+      fi
+    }
+
+    notify_status() {
+      local urgency="$1"
+      local phase="$2"
+      local body="$3"
+      local icon="/run/current-system/sw/share/icons/hicolor/scalable/apps/nix-snowflake.svg"
+      if [ "$notify_enabled" != true ]; then
+        return 0
+      fi
+      if [ "$urgency" = "critical" ]; then
+        icon="dialog-error"
+      elif [ ! -r "$icon" ]; then
+        icon="nix-snowflake"
+      fi
+      notify-send \
+        -u "$urgency" \
+        -i "$icon" \
+        -a "update-homelab" \
+        -h "string:x-canonical-private-synchronous:update-homelab" \
+        "Homelab Update · $phase" \
+        "$body" 2>/dev/null || true
     }
 
     is_nixos_host() {
@@ -327,6 +385,7 @@ pkgs.writeShellApplication {
       fi
 
       log_info "Draining active CI jobs on runner (waiting for gitlab-runner graceful stop)..."
+      notify_status normal "Draining" "Waiting for CI jobs on runner…"
       ssh -n -o BatchMode=yes -o ConnectTimeout=5 runner \
         'if systemctl is-active --quiet gitlab-runner.service; then sudo -n systemctl stop gitlab-runner.service; fi'
     }
@@ -531,6 +590,7 @@ pkgs.writeShellApplication {
 
         if [ "$total_waves" -gt 1 ]; then
           log_info "HA reboot wave $wave_num: ''${wave_hosts[*]}"
+          notify_status normal "Rebooting (Wave $wave_num/$total_waves)" "$(summarize_hosts "''${wave_hosts[@]}")"
         fi
 
         should_wait_wave=false
@@ -634,6 +694,7 @@ pkgs.writeShellApplication {
       local quorate="0"
 
       log_info "Waiting for $host to reboot and rejoin cluster (timeout: ''${max_wait_seconds}s)..."
+      notify_status normal "Rebooting" "Waiting for $host to rejoin cluster…"
       while [ "$elapsed" -lt "$max_wait_seconds" ]; do
         sleep "$poll_interval_seconds"
         elapsed=$((elapsed + poll_interval_seconds))
@@ -708,6 +769,7 @@ pkgs.writeShellApplication {
       fi
 
       log_info "Waiting for ''${#ha_guests[@]} HA guest(s) on $host ($self_node) to reach 'running' (timeout: ''${max_wait_seconds}s)..."
+      notify_status normal "Recovering" "Waiting for HA guests on $host…"
       while [ "$elapsed" -lt "$max_wait_seconds" ]; do
         resources_json=$(ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$host" 'pvesh get /cluster/resources --output-format json' 2>/dev/null || true)
         pending_names=()
@@ -937,8 +999,10 @@ pkgs.writeShellApplication {
 
       if [ "$same_vendor_peer" = true ]; then
         log_info "Draining ''${#migratable_guests[@]} running guest(s) via live migration from $host ($self_node, $self_cpu_vendor) -> $peer_node ($peer_ssh_host, $peer_cpu_vendor)..."
+        notify_status normal "Draining" "Live-migrating $host → $peer_node"
       else
         log_info "Draining ''${#migratable_guests[@]} running guest(s) via cold cross-vendor migration from $host ($self_node, ''${self_cpu_vendor:-unknown}) -> $peer_node ($peer_ssh_host, ''${peer_cpu_vendor:-unknown}); guests will remain on $peer_node..."
+        notify_status normal "Draining" "Cold-migrating $host → $peer_node"
       fi
 
       for guest_line in "''${migratable_guests[@]}"; do
@@ -1163,10 +1227,16 @@ pkgs.writeShellApplication {
       fi
     }
 
+    original_args=("$@")
     check_only=false
     confirm_each_host=false
     reboot_only=false
     reboot_all_pending=false
+    run_inline=false
+    notify_enabled=false
+    if [ -n "''${HOMELAB_BG_NOTIFY:-}" ]; then
+      notify_enabled=true
+    fi
     target_hosts=()
 
     while [ "$#" -gt 0 ]; do
@@ -1185,6 +1255,10 @@ pkgs.writeShellApplication {
           ;;
         -ra|--reboot-all)
           reboot_all_pending=true
+          shift
+          ;;
+        --inline)
+          run_inline=true
           shift
           ;;
         -h|--help)
@@ -1231,9 +1305,31 @@ pkgs.writeShellApplication {
       exit 1
     fi
 
+    if [ "$run_inline" != true ] \
+      && [ "$check_only" != true ] \
+      && [ "$confirm_each_host" != true ] \
+      && [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ] \
+      && [ -z "''${HOMELAB_BG_NOTIFY:-}" ] \
+      && [ -z "''${SSH_CONNECTION:-}" ] \
+      && [ -t 1 ]
+    then
+      log_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/update-homelab"
+      mkdir -p "$log_dir"
+      log_file="$log_dir/latest.log"
+      log_info "Running update-homelab in background with live notifications (log: $log_file)..."
+      HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
+      exit 0
+    fi
+
     if [ "$reboot_all_pending" = true ]; then
-      reboot_pending_hosts "''${target_hosts[@]}"
-      exit $?
+      notify_status normal "Probing" "Checking pending reboots…"
+      if reboot_pending_hosts "''${target_hosts[@]}"; then
+        notify_status normal "Complete" "Rolling reboots finished"
+        exit 0
+      else
+        notify_status critical "Failed" "$(printf 'Rolling reboot failed\nLog: ~/.local/state/update-homelab/latest.log')"
+        exit 1
+      fi
     fi
 
     active_hosts=()
@@ -1247,17 +1343,25 @@ pkgs.writeShellApplication {
 
     if [ "$reboot_only" = true ]; then
       reboot_failed_hosts=()
+      notify_status normal "Rebooting" "$(summarize_hosts "''${active_hosts[@]}")"
       reboot_hosts_ordered "''${active_hosts[@]}"
       if [ "''${#reboot_failed_hosts[@]}" -gt 0 ]; then
         log_error "Failed to reboot: ''${reboot_failed_hosts[*]}"
+        notify_status critical "Failed" "$(printf 'Reboot failed: %s\nLog: ~/.local/state/update-homelab/latest.log' "$(summarize_hosts "''${reboot_failed_hosts[@]}")")"
         exit 1
       fi
+      notify_status normal "Complete" "Rebooted $(summarize_hosts "''${active_hosts[@]}")"
       exit 0
     fi
 
     failed_hosts=()
     reboot_hosts=()
 
+    if [ "''${#active_hosts[@]}" -le 3 ]; then
+      notify_status normal "Probing" "Checking $(summarize_hosts "''${active_hosts[@]}")…"
+    else
+      notify_status normal "Probing" "Checking $(pluralize_hosts "''${#active_hosts[@]}")…"
+    fi
     run_parallel_probes
 
     if [ "$check_only" = true ]; then
@@ -1406,6 +1510,7 @@ pkgs.writeShellApplication {
       done
 
       log_info "Building NixOS configurations for: ''${nixos_deploy_hosts[*]}..."
+      notify_status normal "Building" "$(pluralize_hosts "''${#nixos_deploy_hosts[@]}"): $(summarize_hosts "''${nixos_deploy_hosts[@]}")"
       nix build --no-link --keep-going "''${nix_build_installables[@]}" || true
 
       built_store_paths=()
@@ -1466,7 +1571,10 @@ pkgs.writeShellApplication {
       fi
     elif [ "''${#parallel_deploy_hosts[@]}" -gt 1 ]; then
       declare -A pid_to_idx=()
-      log_info "Updating ''${#parallel_deploy_hosts[@]} hosts in parallel: ''${parallel_deploy_hosts[*]}"
+      deploy_total="''${#parallel_deploy_hosts[@]}"
+      deploy_done=0
+      log_info "Updating $deploy_total hosts in parallel: ''${parallel_deploy_hosts[*]}"
+      notify_status normal "Updating (0/$deploy_total)" "$(summarize_hosts "''${parallel_deploy_hosts[@]}")"
 
       for idx in "''${!parallel_deploy_hosts[@]}"; do
         kind="''${parallel_deploy_kinds[$idx]}"
@@ -1517,6 +1625,8 @@ pkgs.writeShellApplication {
             cat "$work_dir/deploy.$idx.log"
           fi
           failed_hosts+=("$host")
+          deploy_done=$((deploy_done + 1))
+          notify_status normal "Updating ($deploy_done/$deploy_total)" "✗ $host failed"
         else
           log_success "$host: Update complete."
           post_reboot_status="no"
@@ -1530,6 +1640,8 @@ pkgs.writeShellApplication {
             fi
             reboot_hosts+=("$host")
           fi
+          deploy_done=$((deploy_done + 1))
+          notify_status normal "Updating ($deploy_done/$deploy_total)" "✓ $host"
         fi
       done
     fi
@@ -1570,9 +1682,22 @@ pkgs.writeShellApplication {
 
     if [ "''${#failed_hosts[@]}" -gt 0 ]; then
       log_error "Failed hosts: ''${failed_hosts[*]}"
+      notify_status critical "Failed" "$(printf '%s\nLog: ~/.local/state/update-homelab/latest.log' "$(summarize_hosts "''${failed_hosts[@]}")")"
       exit 1
     fi
 
+    updated_count=$(( ''${#parallel_deploy_hosts[@]} + ''${#interactive_nixos_hosts[@]} + ''${#interactive_apt_hosts[@]} ))
     log_success "Homelab update complete."
+    if [ "$updated_count" -eq 0 ]; then
+      if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+        notify_status normal "Up to Date" "$(printf 'All %s already up to date\nReboot pending: %s' "$(pluralize_hosts "''${#active_hosts[@]}")" "$(summarize_hosts "''${reboot_hosts[@]}")")"
+      else
+        notify_status normal "Up to Date" "All $(pluralize_hosts "''${#active_hosts[@]}") already up to date"
+      fi
+    elif [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+      notify_status normal "Complete" "$(printf 'Updated %s\nReboot pending: %s' "$(pluralize_hosts "$updated_count")" "$(summarize_hosts "''${reboot_hosts[@]}")")"
+    else
+      notify_status normal "Complete" "Updated $(pluralize_hosts "$updated_count")"
+    fi
   '';
 }

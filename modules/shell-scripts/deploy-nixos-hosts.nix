@@ -15,6 +15,7 @@ pkgs.writeShellApplication {
 
   runtimeInputs = [
     pkgs.coreutils
+    pkgs.libnotify
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
@@ -51,6 +52,7 @@ pkgs.writeShellApplication {
 
     Options:
       -f, --force   Deploy even if remote /run/current-system already matches
+      --inline      Run directly in the current terminal instead of background + live notifications
       -h, --help    Show this help message
 
     Examples:
@@ -179,12 +181,78 @@ pkgs.writeShellApplication {
       fi
     }
 
+    summarize_hosts() {
+      local count="$#"
+      local out=""
+      local shown=0
+      local host
+      if [ "$count" -eq 0 ]; then
+        return 0
+      fi
+      for host in "$@"; do
+        if [ "$shown" -ge 3 ]; then
+          break
+        fi
+        if [ -n "$out" ]; then
+          out="$out, $host"
+        else
+          out="$host"
+        fi
+        shown=$((shown + 1))
+      done
+      if [ "$count" -gt 3 ]; then
+        printf '%s (+%d more)' "$out" $((count - 3))
+      else
+        printf '%s' "$out"
+      fi
+    }
+
+    pluralize_hosts() {
+      if [ "$1" -eq 1 ]; then
+        printf '1 host'
+      else
+        printf '%d hosts' "$1"
+      fi
+    }
+
+    notify_status() {
+      local urgency="$1"
+      local phase="$2"
+      local body="$3"
+      local icon="/run/current-system/sw/share/icons/hicolor/scalable/apps/nix-snowflake.svg"
+      if [ "$notify_enabled" != true ]; then
+        return 0
+      fi
+      if [ "$urgency" = "critical" ]; then
+        icon="dialog-error"
+      elif [ ! -r "$icon" ]; then
+        icon="nix-snowflake"
+      fi
+      notify-send \
+        -u "$urgency" \
+        -i "$icon" \
+        -a "deploy-nixos-hosts" \
+        -h "string:x-canonical-private-synchronous:deploy-nixos-hosts" \
+        "Homelab Deploy · $phase" \
+        "$body" 2>/dev/null || true
+    }
+
+    original_args=("$@")
     force_deploy=false
+    run_inline=false
+    notify_enabled=false
+    if [ -n "''${HOMELAB_BG_NOTIFY:-}" ]; then
+      notify_enabled=true
+    fi
     targets=()
     while [ "$#" -gt 0 ]; do
       case "$1" in
         -f|--force)
           force_deploy=true
+          shift
+          ;;
+        --inline)
+          run_inline=true
           shift
           ;;
         -h|--help)
@@ -202,6 +270,20 @@ pkgs.writeShellApplication {
           ;;
       esac
     done
+
+    if [ "$run_inline" != true ] \
+      && [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ] \
+      && [ -z "''${HOMELAB_BG_NOTIFY:-}" ] \
+      && [ -z "''${SSH_CONNECTION:-}" ] \
+      && [ -t 1 ]
+    then
+      log_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/deploy-nixos-hosts"
+      mkdir -p "$log_dir"
+      log_file="$log_dir/latest.log"
+      log_info "Running deploy-nixos-hosts in background with live notifications (log: $log_file)..."
+      HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
+      exit 0
+    fi
 
     flake_dir=$(resolve_flake_dir)
 
@@ -222,6 +304,12 @@ pkgs.writeShellApplication {
     done
 
     probe_pids=()
+    if [ "''${#targets[@]}" -le 3 ]; then
+      notify_status normal "Probing" "Checking $(summarize_hosts "''${targets[@]}")…"
+    else
+      notify_status normal "Probing" "Checking $(pluralize_hosts "''${#targets[@]}")…"
+    fi
+
     for idx in "''${!targets[@]}"; do
       target="''${targets[$idx]}"
       (
@@ -287,6 +375,7 @@ pkgs.writeShellApplication {
       done
 
       log_info "Building NixOS configurations for: ''${build_hosts[*]}..."
+      notify_status normal "Building" "$(pluralize_hosts "''${#build_hosts[@]}"): $(summarize_hosts "''${build_hosts[@]}")"
       nix build --no-link --keep-going "''${nix_build_installables[@]}" || true
 
       built_store_paths=()
@@ -320,6 +409,7 @@ pkgs.writeShellApplication {
     if [ "''${#parallel_deploy_hosts[@]}" -eq 1 ]; then
       target="''${parallel_deploy_hosts[0]}"
       store_path="''${parallel_deploy_store_paths[0]}"
+      notify_status normal "Deploying" "$target"
       if ! deploy_single_host "$target" "$store_path" false; then
         log_error "Failed to deploy $target." >&2
         failed_hosts+=("$target")
@@ -337,7 +427,10 @@ pkgs.writeShellApplication {
       fi
     elif [ "''${#parallel_deploy_hosts[@]}" -gt 1 ]; then
       declare -A pid_to_idx=()
-      log_info "Deploying ''${#parallel_deploy_hosts[@]} hosts in parallel: ''${parallel_deploy_hosts[*]}"
+      deploy_total="''${#parallel_deploy_hosts[@]}"
+      deploy_done=0
+      log_info "Deploying $deploy_total hosts in parallel: ''${parallel_deploy_hosts[*]}"
+      notify_status normal "Deploying (0/$deploy_total)" "$(summarize_hosts "''${parallel_deploy_hosts[@]}")"
 
       for idx in "''${!parallel_deploy_hosts[@]}"; do
         target="''${parallel_deploy_hosts[$idx]}"
@@ -381,6 +474,8 @@ pkgs.writeShellApplication {
             cat "$work_dir/deploy.$idx.log" >&2
           fi
           failed_hosts+=("$target")
+          deploy_done=$((deploy_done + 1))
+          notify_status normal "Deploying ($deploy_done/$deploy_total)" "✗ $target failed"
         else
           reboot_rc=1
           if [ -f "$work_dir/deploy.$idx.reboot_rc" ]; then
@@ -397,6 +492,8 @@ pkgs.writeShellApplication {
               log_success "$target: Deploy complete (no reboot required)."
             fi
           fi
+          deploy_done=$((deploy_done + 1))
+          notify_status normal "Deploying ($deploy_done/$deploy_total)" "✓ $target"
         fi
       done
     fi
@@ -428,7 +525,21 @@ pkgs.writeShellApplication {
 
     if [ "''${#failed_hosts[@]}" -gt 0 ]; then
       log_error "Failed deployments: ''${failed_hosts[*]}" >&2
+      notify_status critical "Failed" "$(printf '%s\nLog: ~/.local/state/deploy-nixos-hosts/latest.log' "$(summarize_hosts "''${failed_hosts[@]}")")"
       exit 1
+    fi
+
+    if [ "''${#build_hosts[@]}" -eq 0 ]; then
+      log_success "All ''${#targets[@]} host(s) already up to date."
+      if [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+        notify_status normal "Up to Date" "$(printf 'All %s already up to date\nReboot pending: %s' "$(pluralize_hosts "''${#targets[@]}")" "$(summarize_hosts "''${reboot_hosts[@]}")")"
+      else
+        notify_status normal "Up to Date" "All $(pluralize_hosts "''${#targets[@]}") already up to date"
+      fi
+    elif [ "''${#reboot_hosts[@]}" -gt 0 ]; then
+      notify_status normal "Complete" "$(printf 'Updated %s\nReboot pending: %s' "$(pluralize_hosts "''${#build_hosts[@]}")" "$(summarize_hosts "''${reboot_hosts[@]}")")"
+    else
+      notify_status normal "Complete" "Updated $(pluralize_hosts "''${#build_hosts[@]}")"
     fi
   '';
 }
