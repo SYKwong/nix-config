@@ -46,7 +46,14 @@ verify-flake:
     - when: manual
       allow_failure: true
 
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - dix-diff.txt
+
   script:
+    - truncate -s 0 dix-diff.txt
     - nix fmt
     - |
       if ! git diff --quiet; then
@@ -136,14 +143,52 @@ verify-flake:
             flake-update-*)
               while read -r HOST OLD_PATH NEW_PATH; do
                 if [ "$OLD_PATH" != "-" ] && [ -e "$OLD_PATH" ] && [ -e "$NEW_PATH" ]; then
-                  echo "=== Package diff: $HOST ==="
-                  dix diff "$OLD_PATH" "$NEW_PATH" || true
+                  {
+                    echo "=== Package diff: $HOST ==="
+                    dix diff "$OLD_PATH" "$NEW_PATH" || true
+                  } | tee -a dix-diff.txt
                 fi
               done < "$TMP_DIR/changed_hosts.txt"
               ;;
           esac
         fi
       fi
+
+.ai-review-base:
+  stage: test
+  image: python:3.12-alpine
+  allow_failure: true
+  timeout: 10 minutes
+  variables:
+    AI_API_URL: "http://ai.home.arpa:8080/v1/chat/completions"
+    AI_MODEL: "qwen4"
+  before_script:
+    - apk add --no-cache git
+
+ai-review:
+  extends: .ai-review-base
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
+      when: never
+    - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^(flake-update-|wallpaper-update-)/'
+      when: never
+    - if: '$CI_MERGE_REQUEST_TITLE =~ /^(Draft:|WIP:|\[Draft\])/i'
+      when: manual
+    - when: on_success
+  script:
+    - python3 .gitlab/ai-review.py --mode review
+
+ai-review-flake-update:
+  extends: .ai-review-base
+  needs:
+    - job: verify-flake
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^flake-update-/'
+      when: on_success
+    - when: never
+  script:
+    - python3 .gitlab/ai-review.py --mode flake-update --dix-diff dix-diff.txt
 
 deploy-servers:
   stage: deploy

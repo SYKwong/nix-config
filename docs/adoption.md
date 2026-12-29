@@ -244,6 +244,16 @@ To prevent split-brain states and merge conflicts:
 - Add a short note to your GitHub repository description: `[Read-Only Mirror] Primary development on GitLab: https://gitlab.com/<your-username>/nix-config`.
 - Only push locally to your GitLab remote (`git remote set-url origin git@gitlab.com:<your-username>/nix-config.git`). GitLab will automatically mirror all commits and tags to GitHub.
 
+#### Step 6: Optional Local AI MR Review Comments (`GITLAB_AI_TOKEN`)
+
+To allow the non-blocking `ai-review` and `ai-review-flake-update` jobs (`.gitlab/ai-review.py`) to post and update a single summary comment on Merge Requests (instead of logging output only to the job trace):
+
+1. In GitLab (**Settings** → **Access Tokens**), create a **Project Access Token** (or a Personal Access Token if on a plan without project tokens) with role **Developer** and scope **`api`**.
+2. In **Settings** → **CI/CD** → **Variables**, add:
+   - **Key**: `GITLAB_AI_TOKEN`
+   - **Value**: `<token>`
+   - **Flags**: Check **Masked**; leave **Protected** unchecked so the variable is available on merge request branches.
+
 ---
 
 ### Alternatives: Edge Hosting & Single-Forge Workflows

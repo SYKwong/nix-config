@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""GitLab CI helper that posts concise local-LLM MR reviews and flake-update summaries."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+COMMENT_MARKER = "<!-- ai-review-bot -->"
+DEFAULT_API_URL = "http://ai.home.arpa:8080/v1/chat/completions"
+DEFAULT_MODEL = "qwen4"
+DEFAULT_TIMEOUT_SECONDS = 300
+DEFAULT_MAX_TOKENS = 2048
+MAX_INPUT_CHARS = 120_000
+MAX_AGENTS_CHARS = 16_000
+
+
+def run_git(arguments: list[str], check: bool = True) -> str:
+    completed = subprocess.run(
+        ["git", *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check and completed.returncode != 0:
+        raise RuntimeError(
+            f"git {' '.join(arguments)} failed ({completed.returncode}): {completed.stderr.strip()}"
+        )
+    return completed.stdout
+
+
+def truncate_text(text: str, limit: int, label: str) -> str:
+    if len(text) <= limit:
+        return text
+    omitted_chars = len(text) - limit
+    return f"{text[:limit]}\n\n[... {label} truncated: {omitted_chars:,} characters omitted ...]"
+
+
+def strip_thinking_blocks(content: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>\s*", "", content, flags=re.DOTALL)
+    return cleaned.strip()
+
+
+def resolve_base_ref(explicit_base_ref: str | None) -> str:
+    if explicit_base_ref:
+        return explicit_base_ref
+
+    ci_base_sha = os.environ.get("CI_MERGE_REQUEST_DIFF_BASE_SHA", "").strip()
+    if ci_base_sha:
+        completed = subprocess.run(
+            ["git", "fetch", "--depth=1", "origin", ci_base_sha],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            print(
+                f"==> [WARN] Failed to fetch base SHA {ci_base_sha}: {completed.stderr.strip()}",
+                file=sys.stderr,
+            )
+        return ci_base_sha
+
+    return "HEAD~1"
+
+
+def read_repo_guidelines() -> str:
+    agents_path = Path("AGENTS.md")
+    if not agents_path.is_file():
+        return ""
+    return truncate_text(agents_path.read_text(encoding="utf-8"), MAX_AGENTS_CHARS, "AGENTS.md")
+
+
+def build_review_messages(base_ref: str) -> tuple[str, str]:
+    diff_stat = run_git(["diff", "--stat", f"{base_ref}...HEAD"], check=False).strip()
+    diff_body = run_git(
+        ["diff", f"{base_ref}...HEAD", "--", ".", ":!flake.lock", ":!*.age"],
+        check=False,
+    ).strip()
+
+    if not diff_body and not diff_stat:
+        return "", ""
+
+    mr_title = os.environ.get("CI_MERGE_REQUEST_TITLE", "").strip()
+    mr_description = os.environ.get("CI_MERGE_REQUEST_DESCRIPTION", "").strip()
+    guidelines = read_repo_guidelines()
+
+    system_parts = [
+        "You are a concise, senior NixOS & homelab infrastructure code reviewer.",
+        "Review the merge request diff and respond in clean GitHub-flavored Markdown with exactly these sections:",
+        "### Confidence\nStart with `**High**`, `**Medium**`, or `**Low**` followed by a one-sentence rationale "
+        "(use **High** for self-contained diffs with clear behavior, **Medium** when cross-file or runtime context is unseen, "
+        "and **Low** if the diff was truncated or depends heavily on external/hardware state).",
+        "### Summary\n2-4 short bullets describing what changed.",
+        "### Findings\nConcrete bugs, NixOS/systemd/firewall/CI pitfalls, convention violations, or missing documentation updates. "
+        "Cite exact file paths. Skip style nitpicks and praise. If there are no real issues, write `No issues found.`",
+        "### Verification\n1-2 targeted commands or runtime checks worth verifying (omit section if nothing non-obvious).",
+        "Be direct and brief; never repeat the diff verbatim.",
+    ]
+    if guidelines:
+        system_parts.append(f"Repository conventions (AGENTS.md):\n\n{guidelines}")
+
+    user_parts = []
+    if mr_title:
+        user_parts.append(f"MR Title: {mr_title}")
+    if mr_description:
+        user_parts.append(f"MR Description:\n{truncate_text(mr_description, 4000, 'description')}")
+    if diff_stat:
+        user_parts.append(f"Diff Stat:\n```\n{diff_stat}\n```")
+    if diff_body:
+        user_parts.append(
+            f"Diff (excluding flake.lock and *.age):\n```diff\n{truncate_text(diff_body, MAX_INPUT_CHARS, 'diff')}\n```"
+        )
+
+    return "\n\n".join(system_parts), "\n\n".join(user_parts)
+
+
+def build_flake_update_messages(base_ref: str, dix_diff_path: Path) -> tuple[str, str]:
+    dix_diff = ""
+    if dix_diff_path.is_file():
+        dix_diff = dix_diff_path.read_text(encoding="utf-8").strip()
+
+    flake_lock_diff = ""
+    if not dix_diff:
+        flake_lock_diff = run_git(["diff", f"{base_ref}...HEAD", "--", "flake.lock"], check=False).strip()
+
+    if not dix_diff and not flake_lock_diff:
+        return "", ""
+
+    system_prompt = "\n\n".join(
+        [
+            "You are a concise NixOS release analyst summarizing an automated `flake.lock` update merge request.",
+            "Respond in clean GitHub-flavored Markdown with exactly these sections:",
+            "### Risk Level\nStart with `**Low**`, `**Medium**`, or `**High**` followed by a one-sentence rationale.",
+            "### Notable Package Changes\nGroup the most impactful upgrades (kernel, systemd, NixOS/boot, Hyprland/Mesa/desktop, networking/DNS/Caddy, AI/CI tools, or major version bumps). Ignore minor transitive library churn.",
+            "### Watch-outs\nNote reboot triggers (kernel/initrd/firmware), breaking config changes, or state `No manual action expected.`",
+            "Keep the entire response under ~250 words so it can be scanned in 10 seconds.",
+        ]
+    )
+
+    if dix_diff:
+        user_prompt = (
+            "Per-host `dix diff` package closure changes:\n```text\n"
+            f"{truncate_text(dix_diff, MAX_INPUT_CHARS, 'dix diff')}\n```"
+        )
+    else:
+        user_prompt = (
+            "No `dix diff` artifact was produced; raw `flake.lock` diff:\n```diff\n"
+            f"{truncate_text(flake_lock_diff, MAX_INPUT_CHARS, 'flake.lock diff')}\n```"
+        )
+
+    return system_prompt, user_prompt
+
+
+def call_local_llm(
+    api_url: str,
+    model: str,
+    timeout_seconds: int,
+    max_tokens: int,
+    enable_thinking: bool,
+    system_prompt: str,
+    user_prompt: str,
+) -> str:
+    payload = {
+        "model": model,
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "chat_template_kwargs": {"enable_thinking": enable_thinking},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    }
+    request = urllib.request.Request(
+        api_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    chunks: list[str] = []
+    with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        for raw_line in response:
+            line = raw_line.decode("utf-8", errors="replace").strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[len("data:") :].strip()
+            if data == "[DONE]":
+                break
+            try:
+                event = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            choices = event.get("choices") or []
+            if not choices:
+                continue
+            delta = choices[0].get("delta") or {}
+            text = delta.get("content")
+            if text:
+                chunks.append(text)
+
+    cleaned = strip_thinking_blocks("".join(chunks))
+    if not cleaned:
+        raise RuntimeError("Local LLM returned an empty response.")
+    return cleaned
+
+
+def gitlab_api_request(url: str, token: str, method: str = "GET", payload: dict | None = None) -> object:
+    headers = {"PRIVATE-TOKEN": token}
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode("utf-8")
+
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def upsert_mr_comment(body: str) -> None:
+    token = os.environ.get("GITLAB_AI_TOKEN", "").strip()
+    api_base = os.environ.get("CI_API_V4_URL", "").strip()
+    project_id = os.environ.get("CI_PROJECT_ID", "").strip()
+    mr_iid = os.environ.get("CI_MERGE_REQUEST_IID", "").strip()
+
+    if not token:
+        print("==> [INFO] GITLAB_AI_TOKEN is not set; skipping MR comment (output logged above).")
+        return
+
+    if not (api_base and project_id and mr_iid):
+        print("==> [INFO] Not running inside a GitLab MR pipeline; skipping MR comment.")
+        return
+
+    current_user = gitlab_api_request(f"{api_base}/user", token, method="GET")
+    current_user_id = current_user.get("id") if isinstance(current_user, dict) else None
+
+    notes_url = f"{api_base}/projects/{project_id}/merge_requests/{mr_iid}/notes"
+    existing_notes = gitlab_api_request(f"{notes_url}?per_page=100", token, method="GET")
+    existing_note_id = None
+    if isinstance(existing_notes, list):
+        for note in existing_notes:
+            author_id = (note.get("author") or {}).get("id")
+            if current_user_id is not None and author_id != current_user_id:
+                continue
+            if COMMENT_MARKER in (note.get("body") or ""):
+                existing_note_id = note.get("id")
+                break
+
+    if existing_note_id is not None:
+        gitlab_api_request(f"{notes_url}/{existing_note_id}", token, method="PUT", payload={"body": body})
+        print(f"==> [OK] Updated existing MR comment (note #{existing_note_id}).")
+    else:
+        gitlab_api_request(notes_url, token, method="POST", payload={"body": body})
+        print("==> [OK] Posted new MR comment.")
+
+
+def format_comment(review_markdown: str, mode: str, model: str) -> str:
+    heading = "AI Flake Update Summary" if mode == "flake-update" else "AI Merge Request Review"
+    commit_sha = os.environ.get("CI_COMMIT_SHORT_SHA", "").strip()
+    job_url = os.environ.get("CI_JOB_URL", "").strip()
+
+    footer_parts = [f"Model: `{model}`"]
+    if commit_sha:
+        footer_parts.append(f"Commit: `{commit_sha}`")
+    if job_url:
+        footer_parts.append(f"[CI Job]({job_url})")
+
+    footer = " · ".join(footer_parts)
+    return f"{COMMENT_MARKER}\n## {heading}\n\n{review_markdown}\n\n---\n<sub>{footer}</sub>"
+
+
+def resolve_mode(requested_mode: str, dix_diff_path: Path) -> str:
+    if requested_mode != "auto":
+        return requested_mode
+
+    branch_name = os.environ.get("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME", "")
+    if branch_name.startswith("flake-update-") or (dix_diff_path.is_file() and dix_diff_path.stat().st_size > 0):
+        return "flake-update"
+    return "review"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run local-LLM MR review or flake-update summary.")
+    parser.add_argument(
+        "--mode",
+        choices=("auto", "review", "flake-update"),
+        default="auto",
+        help="Review mode (default: auto-detect from branch name / dix-diff artifact).",
+    )
+    parser.add_argument(
+        "--dix-diff",
+        type=Path,
+        default=Path("dix-diff.txt"),
+        help="Path to dix diff output file for flake-update mode.",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Override git base ref (useful for local dry-runs).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print generated review without posting to GitLab.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
+    args = parse_args()
+    api_url = os.environ.get("AI_API_URL", DEFAULT_API_URL).strip() or DEFAULT_API_URL
+    model = os.environ.get("AI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    timeout_seconds = int(os.environ.get("AI_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS)))
+    max_tokens = int(os.environ.get("AI_MAX_TOKENS", str(DEFAULT_MAX_TOKENS)))
+    enable_thinking = os.environ.get("AI_ENABLE_THINKING", "false").strip().lower() in ("1", "true", "yes")
+
+    mode = resolve_mode(args.mode, args.dix_diff)
+    base_ref = resolve_base_ref(args.base_ref)
+
+    if mode == "flake-update":
+        system_prompt, user_prompt = build_flake_update_messages(base_ref, args.dix_diff)
+    else:
+        system_prompt, user_prompt = build_review_messages(base_ref)
+
+    if not user_prompt:
+        print(f"==> [INFO] No reviewable diff found for mode '{mode}'; skipping.")
+        return 0
+
+    print(
+        f"==> [INFO] Requesting {mode} from {api_url} "
+        f"(model: {model}, max_tokens: {max_tokens}, thinking: {enable_thinking})..."
+    )
+    try:
+        review_markdown = call_local_llm(
+            api_url,
+            model,
+            timeout_seconds,
+            max_tokens,
+            enable_thinking,
+            system_prompt,
+            user_prompt,
+        )
+    except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
+        print(f"==> [WARN] Local AI request failed: {error}", file=sys.stderr)
+        return 1
+
+    comment_body = format_comment(review_markdown, mode, model)
+    print("\n" + comment_body + "\n")
+
+    if args.dry_run:
+        print("==> [INFO] Dry-run enabled; skipping GitLab API call.")
+        return 0
+
+    try:
+        upsert_mr_comment(comment_body)
+    except urllib.error.HTTPError as error:
+        details = error.read().decode("utf-8", errors="replace").strip()
+        print(f"==> [WARN] Failed to post GitLab MR comment: {error} ({details})", file=sys.stderr)
+        return 1
+    except urllib.error.URLError as error:
+        print(f"==> [WARN] Failed to post GitLab MR comment: {error}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
