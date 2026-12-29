@@ -12,12 +12,15 @@ import urllib.request
 from pathlib import Path
 
 COMMENT_MARKER = "<!-- ai-review-bot -->"
+TRIAGE_MARKER = "<!-- ai-triage-bot -->"
 DEFAULT_API_URL = "http://ai.home.arpa:8080/v1/chat/completions"
 DEFAULT_MODEL = "qwen4"
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_MAX_TOKENS = 2048
 MAX_INPUT_CHARS = 120_000
+MAX_TRACE_CHARS_PER_JOB = 40_000
 MAX_AGENTS_CHARS = 16_000
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\r")
 
 
 def run_git(arguments: list[str], check: bool = True) -> str:
@@ -39,6 +42,17 @@ def truncate_text(text: str, limit: int, label: str) -> str:
         return text
     omitted_chars = len(text) - limit
     return f"{text[:limit]}\n\n[... {label} truncated: {omitted_chars:,} characters omitted ...]"
+
+
+def tail_text(text: str, limit: int, label: str) -> str:
+    if len(text) <= limit:
+        return text
+    omitted_chars = len(text) - limit
+    return f"[... earlier {label} truncated: {omitted_chars:,} characters omitted ...]\n\n{text[-limit:]}"
+
+
+def strip_ansi(text: str) -> str:
+    return ANSI_ESCAPE_RE.sub("", text)
 
 
 def strip_thinking_blocks(content: str) -> str:
@@ -221,7 +235,102 @@ def gitlab_api_request(url: str, token: str, method: str = "GET", payload: dict 
         return json.loads(response.read().decode("utf-8"))
 
 
-def upsert_mr_comment(body: str) -> None:
+def gitlab_api_text(url: str, token: str) -> str:
+    request = urllib.request.Request(url, headers={"PRIVATE-TOKEN": token}, method="GET")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def fetch_failed_job_traces(target_job_names: list[str]) -> list[tuple[str, str, str]]:
+    token = os.environ.get("GITLAB_AI_TOKEN", "").strip()
+    api_base = os.environ.get("CI_API_V4_URL", "").strip()
+    project_id = os.environ.get("CI_PROJECT_ID", "").strip()
+    pipeline_id = os.environ.get("CI_PIPELINE_ID", "").strip()
+    current_job_id = os.environ.get("CI_JOB_ID", "").strip()
+
+    if not (token and api_base and project_id and pipeline_id):
+        print("==> [WARN] Missing GitLab API context or GITLAB_AI_TOKEN; cannot fetch failed job traces.", file=sys.stderr)
+        return []
+
+    jobs_url = f"{api_base}/projects/{project_id}/pipelines/{pipeline_id}/jobs?scope[]=failed&per_page=100"
+    jobs = gitlab_api_request(jobs_url, token, method="GET")
+    if not isinstance(jobs, list):
+        return []
+
+    target_set = set(target_job_names)
+    selected_jobs = []
+    for job in jobs:
+        job_id = str(job.get("id", ""))
+        job_name = job.get("name") or ""
+        if job_id == current_job_id or job_name.startswith("ai-"):
+            continue
+        if target_set and job_name not in target_set:
+            continue
+        selected_jobs.append(job)
+
+    traces: list[tuple[str, str, str]] = []
+    for job in selected_jobs:
+        job_id = str(job.get("id", ""))
+        job_name = job.get("name") or f"job-{job_id}"
+        job_url = job.get("web_url") or ""
+        trace_url = f"{api_base}/projects/{project_id}/jobs/{job_id}/trace"
+        raw_trace = gitlab_api_text(trace_url, token)
+        clean_trace = tail_text(strip_ansi(raw_trace).strip(), MAX_TRACE_CHARS_PER_JOB, f"{job_name} log")
+        if clean_trace:
+            traces.append((job_name, job_url, clean_trace))
+
+    return traces
+
+
+def build_triage_messages(
+    base_ref: str,
+    log_file: Path | None,
+    target_job_names: list[str],
+) -> tuple[str, str]:
+    traces: list[tuple[str, str, str]] = []
+    if log_file is not None:
+        if not log_file.is_file():
+            raise RuntimeError(f"Log file not found: {log_file}")
+        raw_log = log_file.read_text(encoding="utf-8", errors="replace")
+        clean_log = tail_text(strip_ansi(raw_log).strip(), MAX_TRACE_CHARS_PER_JOB, log_file.name)
+        if clean_log:
+            traces.append((log_file.name, "", clean_log))
+    else:
+        traces = fetch_failed_job_traces(target_job_names)
+
+    if not traces:
+        return "", ""
+
+    diff_stat = run_git(["diff", "--stat", f"{base_ref}...HEAD"], check=False).strip()
+    mr_title = os.environ.get("CI_MERGE_REQUEST_TITLE", "").strip()
+
+    system_prompt = "\n\n".join(
+        [
+            "You are a concise, senior NixOS & GitLab CI failure triager.",
+            "Analyze the failed CI job log(s) and respond in clean GitHub-flavored Markdown with exactly these sections:",
+            "### Confidence\nStart with `**High**`, `**Medium**`, or `**Low**` followed by a one-sentence rationale.",
+            "### Root Cause\n1-3 concise sentences identifying the exact failing derivation, Nix attribute, formatter diff, ShellCheck error, or SSH/deploy failure. Cite exact file paths, package names, or error lines.",
+            "### Suggested Fix\nConcrete minimal fix or exact command to reproduce/resolve locally.",
+            "Never dump large raw log blocks back verbatim; stay brief and actionable.",
+        ]
+    )
+
+    user_parts = []
+    if mr_title:
+        user_parts.append(f"MR Title: {mr_title}")
+    if diff_stat:
+        user_parts.append(f"Changed Files:\n```\n{diff_stat}\n```")
+
+    log_sections = []
+    for job_name, job_url, clean_trace in traces:
+        header = f"Failed job: `{job_name}`" + (f" ({job_url})" if job_url else "")
+        log_sections.append(f"{header}\n```text\n{clean_trace}\n```")
+
+    user_parts.append(truncate_text("\n\n".join(log_sections), MAX_INPUT_CHARS, "failed job logs"))
+    return system_prompt, "\n\n".join(user_parts)
+
+
+def upsert_mr_comment(body: str, marker: str) -> None:
     token = os.environ.get("GITLAB_AI_TOKEN", "").strip()
     api_base = os.environ.get("CI_API_V4_URL", "").strip()
     project_id = os.environ.get("CI_PROJECT_ID", "").strip()
@@ -246,7 +355,7 @@ def upsert_mr_comment(body: str) -> None:
             author_id = (note.get("author") or {}).get("id")
             if current_user_id is not None and author_id != current_user_id:
                 continue
-            if COMMENT_MARKER in (note.get("body") or ""):
+            if marker in (note.get("body") or ""):
                 existing_note_id = note.get("id")
                 break
 
@@ -258,8 +367,18 @@ def upsert_mr_comment(body: str) -> None:
         print("==> [OK] Posted new MR comment.")
 
 
+def comment_marker_for_mode(mode: str) -> str:
+    return TRIAGE_MARKER if mode == "triage" else COMMENT_MARKER
+
+
 def format_comment(review_markdown: str, mode: str, model: str) -> str:
-    heading = "AI Flake Update Summary" if mode == "flake-update" else "AI Merge Request Review"
+    headings = {
+        "flake-update": "AI Flake Update Summary",
+        "triage": "AI CI Failure Triage",
+        "review": "AI Merge Request Review",
+    }
+    heading = headings.get(mode, "AI Merge Request Review")
+    marker = comment_marker_for_mode(mode)
     commit_sha = os.environ.get("CI_COMMIT_SHORT_SHA", "").strip()
     job_url = os.environ.get("CI_JOB_URL", "").strip()
 
@@ -270,7 +389,7 @@ def format_comment(review_markdown: str, mode: str, model: str) -> str:
         footer_parts.append(f"[CI Job]({job_url})")
 
     footer = " · ".join(footer_parts)
-    return f"{COMMENT_MARKER}\n## {heading}\n\n{review_markdown}\n\n---\n<sub>{footer}</sub>"
+    return f"{marker}\n## {heading}\n\n{review_markdown}\n\n---\n<sub>{footer}</sub>"
 
 
 def resolve_mode(requested_mode: str, dix_diff_path: Path) -> str:
@@ -284,10 +403,10 @@ def resolve_mode(requested_mode: str, dix_diff_path: Path) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run local-LLM MR review or flake-update summary.")
+    parser = argparse.ArgumentParser(description="Run local-LLM MR review, flake-update summary, or CI failure triage.")
     parser.add_argument(
         "--mode",
-        choices=("auto", "review", "flake-update"),
+        choices=("auto", "review", "flake-update", "triage"),
         default="auto",
         help="Review mode (default: auto-detect from branch name / dix-diff artifact).",
     )
@@ -296,6 +415,18 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("dix-diff.txt"),
         help="Path to dix diff output file for flake-update mode.",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        default=None,
+        help="Local failed-job log file for triage mode (overrides GitLab API trace fetch).",
+    )
+    parser.add_argument(
+        "--failed-job",
+        action="append",
+        default=[],
+        help="Limit triage mode to specific failed job name(s) in the current pipeline.",
     )
     parser.add_argument(
         "--base-ref",
@@ -323,13 +454,19 @@ def main() -> int:
     mode = resolve_mode(args.mode, args.dix_diff)
     base_ref = resolve_base_ref(args.base_ref)
 
-    if mode == "flake-update":
-        system_prompt, user_prompt = build_flake_update_messages(base_ref, args.dix_diff)
-    else:
-        system_prompt, user_prompt = build_review_messages(base_ref)
+    try:
+        if mode == "flake-update":
+            system_prompt, user_prompt = build_flake_update_messages(base_ref, args.dix_diff)
+        elif mode == "triage":
+            system_prompt, user_prompt = build_triage_messages(base_ref, args.log_file, args.failed_job)
+        else:
+            system_prompt, user_prompt = build_review_messages(base_ref)
+    except (urllib.error.URLError, RuntimeError) as error:
+        print(f"==> [WARN] Failed to gather context for '{mode}': {error}", file=sys.stderr)
+        return 1
 
     if not user_prompt:
-        print(f"==> [INFO] No reviewable diff found for mode '{mode}'; skipping.")
+        print(f"==> [INFO] No reviewable input found for mode '{mode}'; skipping.")
         return 0
 
     print(
@@ -358,7 +495,7 @@ def main() -> int:
         return 0
 
     try:
-        upsert_mr_comment(comment_body)
+        upsert_mr_comment(comment_body, comment_marker_for_mode(mode))
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace").strip()
         print(f"==> [WARN] Failed to post GitLab MR comment: {error} ({details})", file=sys.stderr)
