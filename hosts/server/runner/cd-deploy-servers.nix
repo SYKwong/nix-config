@@ -304,6 +304,11 @@ pkgs.writeShellApplication {
           continue
         fi
 
+        if [ -w /var/lib/gitlab-runner ]; then
+          mkdir -p /var/lib/gitlab-runner/gc-roots
+          nix-store --add-root "/var/lib/gitlab-runner/gc-roots/$target" --indirect --realise "$store_path" >/dev/null 2>&1 || true
+        fi
+
         if [ "$target" = "$LOCAL_HOST" ]; then
           self_store_path="$store_path"
         else
