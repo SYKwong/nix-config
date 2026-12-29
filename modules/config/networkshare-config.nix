@@ -36,6 +36,7 @@ let
 
       options = [
         "vers=4.2"
+        "nconnect=4"
         "_netdev"
         "noatime"
         "soft"
