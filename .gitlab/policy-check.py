@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass
 
 CONVENTIONAL_TITLE_RE = re.compile(
-    r"^(feat|fix|docs|chore|refactor|perf|test|ci|build|style|revert)(\([a-z0-9_./-]+\))?!?: \S.+"
+    r"^(feat|fix|docs|chore|refactor|perf|test|ci|build|style|revert)(\([a-z0-9_.,/-]+\))?!?: \S.+"
 )
 DRAFT_PREFIX_RE = re.compile(r"^(?:Draft:|WIP:|\[Draft\])\s*", re.IGNORECASE)
 ALLOWED_LOCKFILE_BRANCH_RE = re.compile(r"^(flake-update-|wallpaper-update-)")

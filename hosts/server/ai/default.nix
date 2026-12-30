@@ -69,7 +69,7 @@ in
           "qwen"
           "qwen4"
         ];
-        ttl = 900;
+        ttl = 300;
         checkEndpoint = "/ready";
         cmd = lib.concatStringsSep " " [
           "${gufoPkg}/bin/gufo"
@@ -111,6 +111,7 @@ in
       StateDirectory = "gufo";
       ReadWritePaths = [ "/var/lib/gufo" ];
       LimitMEMLOCK = "infinity";
+      OOMScoreAdjust = 600;
       TimeoutStopSec = 180;
     };
   };
@@ -141,6 +142,7 @@ in
         "video"
       ];
       LimitMEMLOCK = "infinity";
+      OOMScoreAdjust = 500;
     };
   };
 
