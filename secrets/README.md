@@ -29,7 +29,7 @@ secrets/
 | `wireguard-fw16.age`       | `/run/agenix/wireguard-fw16`           | Host-specific (`hosts/framework16/config.nix`) — WireGuard `wg-quick` INI configuration                                              |
 | `ssh-jump-fw16.age`        | `/run/agenix/ssh-jump-fw16`            | Host-specific (`hosts/framework16/config.nix`, `0400` user-owned) — WAN `ProxyJump` SSH config (`jump-home` / `k8-wan`)              |
 | `apps-glance.age`          | `/run/agenix/apps-glance`              | Host-specific (`hosts/server/ha-apps/glance.nix`, `0400` root-only) — Glance + `glance-helper` credentials and API tokens            |
-| `apps-glance-services.age` | `/run/agenix/apps-glance-services.yml` | Host-specific (`hosts/server/ha-apps/glance.nix`, `0400` `glance:glance`) — Encrypted Glance `services.yml` dashboard page layout    |
+| `apps-glance-services.age` | `/run/agenix/apps-glance-services.yml` | Host-specific (`hosts/server/ha-apps/glance.nix`, `0400` `glance:glance`) — Encrypted private Glance RSS widget snippet included by `pages.yml` |
 | `proxy-cloudflare.age`     | `/run/agenix/proxy-cloudflare`         | Host-specific (`hosts/server/proxy/common.nix`, `0400` root-only) — Cloudflare API token env file for ACME, DDNS & LAN DNS           |
 | `runner-gitlab.age`        | `/run/agenix/runner-gitlab`            | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — GitLab Runner token (`home-runner`, Docker executor)            |
 | `runner-gitlab-nix.age`    | `/run/agenix/runner-gitlab-nix`        | Host-specific (`hosts/runner/gitlab-runner.nix`, `0400` root-only) — Project-locked GitLab Runner token (`nix-runner`, `shell`)      |

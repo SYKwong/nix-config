@@ -15,4 +15,4 @@ theme:
   custom-css-file: /assets/user.css
 
 pages:
-  - $include: /run/agenix/apps-glance-services.yml
+  - $include: pages.yml

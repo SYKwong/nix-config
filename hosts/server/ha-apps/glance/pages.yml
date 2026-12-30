@@ -1,0 +1,210 @@
+- name: Startpage
+  width: wide
+  hide-desktop-navigation: true
+  center-vertically: true
+  columns:
+    - size: small
+      widgets:
+        - type: custom-api
+          hide-header: true
+          title: "qBittorrent Stats"
+          url: "http://127.0.0.1:5002/qb-stats"
+          refresh_interval: 10s
+          template: |
+            <div style="padding: 0.25rem;">
+              <div class="flex justify-between items-center" style="margin-bottom: 0.75rem;">
+                <div class="size-h6">GLOBAL DOWNLOAD SPEED</div>
+                <div class="color-highlight size-h3">{{ .JSON.String "dl_speed_str" }}</div>
+              </div>
+              <div class="flex justify-between items-center" style="margin-bottom: 0.75rem;">
+                <div class="size-h6">GLOBAL UPLOAD SPEED</div>
+                <div class="color-highlight size-h3">{{ .JSON.String "up_speed_str" }}</div>
+              </div>
+              <div class="flex justify-between items-center" style="margin-bottom: 0.75rem;">
+                <div class="size-h6">TOTAL DOWNLOAD </div>
+                <div class="color-highlight size-h3">{{ .JSON.String "dl_data_str" }}</div>
+              </div>
+              <div class="flex justify-between items-center" style="margin-bottom: 0.75rem;">
+                <div class="size-h6">TOTAL UPLOAD</div>
+                <div class="color-highlight size-h3">{{ .JSON.String "up_data_str" }}</div>
+              </div>
+            </div>
+
+            {{ range .JSON.Array "active_torrents" }}
+              <div style="background-color: #333; border-radius: 4px; padding: 0.5rem; margin-bottom: 0.5rem; text-align: left;">
+                <div style="font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.5rem;">{{ .String "name" }}</div>
+
+                <div style="background-color: #555; border-radius: 4px; height: 20px; text-align: center; color: white; position: relative;">
+                  <div style="position: absolute; width: 100%; line-height: 20px; font-size: 0.8em;">{{ .String "state" }} | {{ .String "progress_str" }}</div>
+                  <div style="background-color: #007aff; border-radius: 4px; height: 100%; width: {{ .Float "progress_raw" | mul 100 }}%;"></div>
+                </div>
+
+                <div style="margin-top: 0.25rem; text-align: right;">
+                  <div style="color: #007aff;">DL: {{ .String "dl_speed_str" }}</div>
+                  <div style="color: #34c759;">UL: {{ .String "up_speed_str" }}</div>
+                </div>
+              </div>
+            {{ else }}
+              <div style="text-align: center; color: #888; font-size: 0.9em; padding-top: 0.5rem;">No active torrents</div>
+            {{ end }}
+
+        - type: releases
+          token: ${GITHUB_TOKEN}
+          cache: 1d
+          hide-header: true
+          repositories:
+            - glanceapp/glance
+            - immich-app/immich
+            - filebrowser/filebrowser
+            - jellyfin/jellyfin
+            - navidrome/navidrome
+            # - alexta69/metube
+            # - qbittorrent/qBittorrent/
+
+    - size: full
+      widgets:
+        - type: monitor
+          cache: 1m
+          title: Services
+          hide-header: true
+          sites:
+            - title: Proxmox VE
+              url: https://proxmox.kyle-kwong.com/
+              allow-insecure: true
+              icon: sh:proxmox
+
+            - title: Unifi Server
+              url: https://ui.kyle-kwong.com/
+              icon: sh:ubiquiti-unifi
+
+            - title: Gatus
+              url: https://status.kyle-kwong.com
+              icon: di:gatus
+
+            - title: File Browser
+              url: https://filebrowser.kyle-kwong.com/
+              icon: sh:file-browser
+
+            - title: qBittorrent
+              url: https://qbittorrent.kyle-kwong.com/
+              icon: sh:qbittorrent
+
+            - title: metube
+              url: https://metube.kyle-kwong.com/
+              icon: sh:metube
+
+            - title: Jellyfin
+              url: https://jellyfin.kyle-kwong.com/
+              icon: sh:jellyfin
+
+            - title: Navidrome
+              url: https://navidrome.kyle-kwong.com/
+              icon: sh:navidrome
+
+            - title: Nix-Config Wiki
+              url: https://nix.kyle-kwong.com
+              icon: sh:nixos
+
+            - title: TrueNAS
+              url: https://truenas.kyle-kwong.com
+              icon: sh:truenas-scale
+
+        - type: videos
+          hide-header: true
+          channels:
+            # Albemuth
+            - UCO6mA1hC3Gv9jEoCTITjAQw # https://www.youtube.com/@virtual_BEMA
+            - UCBLGjbYv6-xxju1i44RjnnA # https://www.youtube.com/@ASU_virtual
+            # 少女革命計画
+            - UC1GH6W6CzBUCR_3oHegiBGw # https://www.youtube.com/@mikoto_grp
+            - UCTZyqEU7dSXbc4b-NBolgMg # https://www.youtube.com/@hinageshi_grp
+            - UC9tOWVNzMaXDD5SxKP1zAug # https://www.youtube.com/@yunagi_grp
+            - UCzArdRlyB498Ksl8BIiD6ZA # https://www.youtube.com/@garasumiya_grp
+            - UC0w13AZfaxfatdHdF-bhN3Q # https://www.youtube.com/@kakyoin_grp
+            - UCPzB4ROWho13wC9ngTCz1hA # https://www.youtube.com/@orihime_grp
+            - UCHIgbtz8t8snEwWlE1eyS2g # https://www.youtube.com/@girls_rev_pj
+            # Empty Old City
+            - UCHabbLxawT8CgC7xP5FkSgg # https://www.youtube.com/@EmptyoldCity
+            # V.W.P
+            - UCfiSo8tO3WPU-8YOgr4Ba6g # https://www.youtube.com/@VWPVirtualWitchPhenomenon
+            - UCQ1U65-CQdIoZ2_NA4Z4F7A # https://www.youtube.com/@virtual_kaf
+            - UCah4_WVjmr8XA7i5aigwV-Q # https://www.youtube.com/@isekaijoucho
+            - UCfBkUgaJ6eqYA9_TX2cmq9A # https://www.youtube.com/@RIM_virtual
+            - UC7Gow-kNHq21oejSIDg9PAg # https://www.youtube.com/@KOKO__virtual
+            - UCE7gtjLeZKNXLp5YURzYYeg # https://www.youtube.com/@harusaruhi
+            # 妃那子
+            - UCDpX_q4mlkbuPJbY6h62eHQ # https://www.youtube.com/@myth_hydrangea
+            # VESPERBELL
+            - UCPd0Z22gF43dUidPYEQO5-w # https://www.youtube.com/@VESPERBELL
+            # RIOT Music
+            - UC--zuEfONeFXPvLqX0Kvbuw # https://www.youtube.com/@IORIMATSUNAGA
+            - UCbbiAbKAOszYbezcIYD4R3Q # https://www.youtube.com/@ANKOASAKURA
+            - UCoAL7HKxjpPGuA1G4bdfHTQ # https://www.youtube.com/@MIONASUMERAGI
+            - UC1FnOvfv5G6EkFIdUmbGGPg # https://www.youtube.com/@CHISEITSUKI
+            - UCpa3ff1zCBfEqua3xD9pXsg # https://www.youtube.com/@SHIRASESHIRAKAWA
+            - UC9KTzPKxGBNlk7iV3HDg0Tg # https://www.youtube.com/@JILLMITSUNOKI
+            - UCw9_unaq1z9CJXeFOZm-MfQ # https://www.youtube.com/@RANZETOKINIWA
+
+            - UCZlj_hp57CuyacF5d7K0VMg
+
+        - $include: /run/agenix/apps-glance-services.yml
+
+    - size: small
+      widgets:
+        - type: calendar
+          hide-header: true
+          first-day-of-week: sunday
+
+        - type: clock
+          hide-header: true
+          hour-format: 12h
+
+        - type: weather
+          hide-header: true
+          location: San Francisco, California, United States
+          units: metric
+
+        - type: custom-api
+          hide-header: true
+          title: Air Quality
+          cache: 10m
+          url: https://api.waqi.info/feed/geo:37.773972;-122.431297/?token=${WAQI_TOKEN}
+          template: |
+            {{ $aqi := printf "%03s" (.JSON.String "data.aqi") }}
+            {{ $aqiraw := .JSON.String "data.aqi" }}
+            {{ $updated := .JSON.String "data.time.iso" }}
+            {{ $humidity := .JSON.String "data.iaqi.h.v" }}
+            {{ $ozone := .JSON.String "data.iaqi.o3.v" }}
+            {{ $pm25 := .JSON.String "data.iaqi.pm25.v" }}
+            {{ $pressure := .JSON.String "data.iaqi.p.v" }}
+
+            <div class="flex justify-between">
+              <div class="size-h5">
+                {{ if le $aqi "050" }}
+                  <div class="color-positive">Good air quality</div>
+                {{ else if le $aqi "100" }}
+                  <div class="color-primary">Moderate air quality</div>
+                {{ else }}
+                  <div class="color-negative">Bad air quality</div>
+                {{ end }}
+              </div>
+            </div>
+
+            <div class="color-highlight size-h2">AQI: {{ $aqiraw }}</div>
+            <div style="border-bottom: 1px solid; margin-block: 10px;"></div>
+
+            <div class="margin-block-2">
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div>
+                  <div class="size-h3 color-highlight">{{ $humidity }}%</div>
+                  <div class="size-h6">HUMIDITY</div>
+                </div>
+
+                <div>
+                  <div class="size-h3 color-highlight">{{ $pm25 }} μg/m³</div>
+                  <div class="size-h6">PM2.5</div>
+                </div>
+              </div>
+
+              <div class="size-h6" style="margin-top: 10px;">Last Updated at {{ slice $updated 11 16 }}</div>
+            </div>
