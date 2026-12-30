@@ -12,8 +12,8 @@ in
 
 ## File Map
 
-| File                                                   | Exports & Purpose                                                                                                                                                                                    |
-| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File                                                   | Exports & Purpose                                                                                                                                                                                                                                                                                                |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`networkshare-config.nix`](./networkshare-config.nix) | Returns `{ shares, mkFileSystems, tmpfilesRules }` for TrueNAS NFSv4.2 (`nconnect=4`) mounts (`/mnt/nas`, `/mnt/media`, `/mnt/images`) and `ai` SMB3 ComfyUI mounts (`/mnt/comfyui/models`, `/mnt/comfyui/output`) consumed by `modules/profiles/workstation/desktop` and `modules/profiles/workstation/laptop`. |
 
 > [!NOTE]
