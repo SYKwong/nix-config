@@ -48,6 +48,18 @@ in
       };
     };
 
+    ha_apps_beszel.servers = {
+      "${haApps1Address}:8090" = {
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+      "${haApps2Address}:8090" = {
+        backup = true;
+        max_fails = 2;
+        fail_timeout = "15s";
+      };
+    };
+
     proxmox_cluster.servers = {
       "${pveAix1proAddress}:8006" = {
         max_fails = 2;
@@ -72,6 +84,12 @@ in
     "status.kyle-kwong.com" = {
       name = "Gatus";
       proxyPass = "http://ha_apps_gatus";
+      extraConfig = haFailoverExtraConfig;
+    };
+
+    "monitor.kyle-kwong.com" = {
+      name = "Beszel";
+      proxyPass = "http://ha_apps_beszel";
       extraConfig = haFailoverExtraConfig;
     };
 

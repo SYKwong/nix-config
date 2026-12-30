@@ -81,6 +81,10 @@
               url: https://status.kyle-kwong.com
               icon: di:gatus
 
+            - title: Beszel
+              url: https://monitor.kyle-kwong.com
+              icon: sh:beszel
+
             - title: File Browser
               url: https://filebrowser.kyle-kwong.com/
               icon: sh:file-browser
