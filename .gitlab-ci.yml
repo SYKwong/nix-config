@@ -47,14 +47,7 @@ verify-flake:
     - when: manual
       allow_failure: true
 
-  artifacts:
-    when: on_success
-    expire_in: 1 day
-    paths:
-      - dix-diff.txt
-
   script:
-    - truncate -s 0 dix-diff.txt
     - nix fmt
     - |
       if ! git diff --quiet; then
@@ -144,10 +137,8 @@ verify-flake:
             flake-update-*)
               while read -r HOST OLD_PATH NEW_PATH; do
                 if [ "$OLD_PATH" != "-" ] && [ -e "$OLD_PATH" ] && [ -e "$NEW_PATH" ]; then
-                  {
-                    echo "=== Package diff: $HOST ==="
-                    dix diff "$OLD_PATH" "$NEW_PATH" || true
-                  } | tee -a dix-diff.txt
+                  echo "=== Package diff: $HOST ==="
+                  dix diff "$OLD_PATH" "$NEW_PATH" || true
                 fi
               done < "$TMP_DIR/changed_hosts.txt"
               ;;
@@ -191,21 +182,20 @@ ai-review:
       when: never
     - if: '$CI_MERGE_REQUEST_TITLE =~ /^(Draft:|WIP:|\[Draft\])/i'
       when: manual
-    - when: on_success
+    - changes:
+        - "**/*.nix"
+        - "**/*.py"
+        - "**/*.sh"
+        - "**/*.lua"
+        - "**/*.toml"
+        - "**/*.conf"
+        - "justfile"
+        - ".gitlab-ci.yml"
+        - ".github/**"
+      when: on_success
+    - when: manual
   script:
     - python3 .gitlab/ai-review.py --mode review
-
-ai-review-flake-update:
-  extends: .ai-review-base
-  needs:
-    - job: verify-flake
-      artifacts: true
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^flake-update-/'
-      when: on_success
-    - when: never
-  script:
-    - python3 .gitlab/ai-review.py --mode flake-update --dix-diff dix-diff.txt
 
 ai-triage-mr:
   extends: .ai-review-base

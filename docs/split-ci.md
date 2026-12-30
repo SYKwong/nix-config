@@ -22,7 +22,7 @@ flowchart LR
     subgraph gitlab_ci ["GitLab CI/CD (Merge Gatekeeper)"]
         gitlab --> test["verify-flake<br/>(nix-runner shell executor)"]
         gitlab --> policy["policy-check<br/>(blocking MR policy gate)"]
-        gitlab --> ai_review["ai-review / ai-review-flake-update<br/>(local qwen4 on ai.home.arpa)"]
+        gitlab --> ai_review["ai-review / ai-triage-*<br/>(local qwen4 on ai.home.arpa)"]
         gitlab --> deploy["deploy-servers<br/>(push CD on main)"]
         gitlab --> lock_bot["update-flake-mr<br/>(daily flake update bot)"]
         gitlab --> stable_tag["create-weekly-stable<br/>(tag rotation bot)"]
@@ -61,7 +61,7 @@ When GitHub Actions is down, pull requests are frozen in an unmergeable state. I
 GitLab CI jobs execute directly inside pristine, official OCI container images:
 
 - **Native `nix-runner` (`shell` executor, `nix` tag on `VM 50030`):** Runs `nix fmt` verification, `nix flake check` (evaluating all hosts and building `checks.x86_64-linux.shell-scripts` for build-time ShellCheck, including `cd-deploy-servers`), batched `nix build --keep-going` of all physical fleet NixOS host toplevels (`lib.hostInfo`, both workstations and servers — sharing `runner`'s persistent host `/nix/store` via `nix-daemon` with weekly `nix.gc` for fast incremental builds), pushes built closures to the private Attic Nix binary cache (`https://cache.kyle-kwong.com/homelab`, skipping upstream `cache.nixos.org-1` paths automatically so workstations pull CI-built derivations directly), runs automated `flake.lock` update MRs, and executes **`deploy-servers`** push CD on `main` pushes (`resource_group: deploy-servers`, running `cd-deploy-servers` to deploy remote `role = "server"` VMs in parallel over SSH with `/run/gitlab-runner/deploy-key`, staging and scheduling detached self-activation via `systemd-run --on-active=15s` unit `runner-self-switch` over SSH to `127.0.0.1` so `DynamicUser=true` never hits `NoNewPrivileges`, and deferring kernel/initrd/modules/firmware/params reboots to each server VM's nightly HA-staggered (`04:00`/`04:20`/`04:40` + `10m` randomized) `nixos-pending-reboot.timer`).
-- **`alpine:latest`, `curlimages/curl:latest`, & `python:3.12-alpine`**: Run lightweight weekly `stable-*` tag rotation, `notify-docs` webhook dispatches, the blocking `policy-check` MR gate (`.gitlab/policy-check.py`), and non-blocking local-AI MR reviews, flake-update summaries, and `on_failure` build/deploy triage (`.gitlab/ai-review.py` calling `http://ai.home.arpa:8080/v1/chat/completions`, optionally posting/updating dedicated MR comments via `GITLAB_AI_TOKEN`) without pulling heavy VM toolchains.
+- **`alpine:latest`, `curlimages/curl:latest`, & `python:3.12-alpine`**: Run lightweight weekly `stable-*` tag rotation, `notify-docs` webhook dispatches, the blocking `policy-check` MR gate (`.gitlab/policy-check.py`), and non-blocking local-AI MR code reviews and `on_failure` build/deploy triage (`.gitlab/ai-review.py` calling `http://ai.home.arpa:8080/v1/chat/completions`, optionally posting/updating dedicated MR comments via `GITLAB_AI_TOKEN`) without pulling heavy VM toolchains.
 
 In contrast to cloud VM runners that execute multi-step setup scripts on shared host environments, GitLab CI spins up fresh container instances for each job. Combined with GitLab's `FF_USE_FASTZIP` caching (`.cache/nix` keyed on `flake.lock`), builds remain completely reproducible, isolated, and fast.
 
@@ -183,7 +183,7 @@ To allow the automated installer ISO release workflow ([`.github/workflows/build
 
 ### 5. Local AI MR Comment Token (`GITLAB_AI_TOKEN`)
 
-The `ai-review`, `ai-review-flake-update`, `ai-triage-mr`, and `ai-triage-deploy` jobs (`.gitlab/ai-review.py`) query the local homelab LLM (`http://ai.home.arpa:8080/v1/chat/completions`, `qwen4`) and always print their output to the CI job log. To also fetch failed job traces for `on_failure` triage and post/update dedicated comments (`<!-- ai-review-bot -->`, `<!-- ai-triage-bot -->`, and inline diff discussions with `suggestion` blocks) on each Merge Request:
+The `ai-review`, `ai-triage-mr`, and `ai-triage-deploy` jobs (`.gitlab/ai-review.py`) query the local homelab LLM (`http://ai.home.arpa:8080/v1/chat/completions`, `qwen4`) and always print their output to the CI job log. To also fetch failed job traces for `on_failure` triage and post/update dedicated comments (`<!-- ai-review-bot -->`, `<!-- ai-triage-bot -->`, and inline diff discussions with `suggestion` blocks) on each Merge Request:
 
 1. In GitLab (**Settings** → **Access Tokens**), create a **Project Access Token** (or Personal Access Token if on GitLab Free without project tokens) with role **Developer** and scope **`api`**.
 2. In **Settings** → **CI/CD** → **Variables**, add `GITLAB_AI_TOKEN` with **Masked** enabled and **Protected** unchecked (so it is exposed to MR pipelines).
