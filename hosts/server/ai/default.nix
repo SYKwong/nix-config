@@ -125,16 +125,23 @@ in
     extraPackages = ps: [ ps.comfyui-manager ];
   };
 
-  systemd.services.comfyui.serviceConfig = {
-    PrivateUsers = lib.mkForce false;
-    ProtectKernelTunables = lib.mkForce false;
-    ProtectProc = lib.mkForce "default";
-    StateDirectoryMode = lib.mkForce "0770";
-    SupplementaryGroups = [
-      "render"
-      "video"
-    ];
-    LimitMEMLOCK = "infinity";
+  systemd.services.comfyui = {
+    # Work around ROCm 7.x + PyTorch idle busy-poll that pins one CPU core at 100%.
+    environment = {
+      ROCPROFILER_REGISTER_ENABLED = "0";
+      HSA_TOOLS_DISABLE_REGISTER = "1";
+    };
+    serviceConfig = {
+      PrivateUsers = lib.mkForce false;
+      ProtectKernelTunables = lib.mkForce false;
+      ProtectProc = lib.mkForce "default";
+      StateDirectoryMode = lib.mkForce "0770";
+      SupplementaryGroups = [
+        "render"
+        "video"
+      ];
+      LimitMEMLOCK = "infinity";
+    };
   };
 
   services.samba = {
