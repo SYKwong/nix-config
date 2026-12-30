@@ -19,6 +19,7 @@ pkgs.writeShellApplication {
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
+    pkgs.util-linux
   ];
 
   text = ''
@@ -271,6 +272,29 @@ pkgs.writeShellApplication {
       esac
     done
 
+    LOCK_FILE="''${XDG_RUNTIME_DIR:-/tmp}/homelab-ops.lock"
+
+    acquire_singleton_lock() {
+      if [ -n "''${HOMELAB_LOCK_HELD:-}" ]; then
+        printf '%s (PID %s)\n' "deploy-nixos-hosts" "$$" >"$LOCK_FILE" 2>/dev/null || true
+        return 0
+      fi
+      exec 9>>"$LOCK_FILE"
+      if ! flock -n 9; then
+        local holder=""
+        holder=$(cat "$LOCK_FILE" 2>/dev/null || true)
+        if [ -n "$holder" ]; then
+          log_error "Another homelab operation is already running: $holder (lock: $LOCK_FILE)."
+        else
+          log_error "Another homelab operation is already running (lock: $LOCK_FILE)."
+        fi
+        exit 1
+      fi
+      printf '%s (PID %s)\n' "deploy-nixos-hosts" "$$" >"$LOCK_FILE"
+    }
+
+    acquire_singleton_lock
+
     if [ "$run_inline" != true ] \
       && [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ] \
       && [ -z "''${HOMELAB_BG_NOTIFY:-}" ] \
@@ -281,7 +305,7 @@ pkgs.writeShellApplication {
       mkdir -p "$log_dir"
       log_file="$log_dir/latest.log"
       log_info "Running deploy-nixos-hosts in background with live notifications (log: $log_file)..."
-      HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
+      HOMELAB_LOCK_HELD=1 HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
       exit 0
     fi
 

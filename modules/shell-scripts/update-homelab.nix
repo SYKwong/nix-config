@@ -32,6 +32,7 @@ pkgs.writeShellApplication {
     pkgs.nix
     pkgs.nixos-rebuild-ng
     pkgs.openssh
+    pkgs.util-linux
   ];
 
   text = ''
@@ -1305,6 +1306,31 @@ pkgs.writeShellApplication {
       exit 1
     fi
 
+    LOCK_FILE="''${XDG_RUNTIME_DIR:-/tmp}/homelab-ops.lock"
+
+    acquire_singleton_lock() {
+      if [ -n "''${HOMELAB_LOCK_HELD:-}" ]; then
+        printf '%s (PID %s)\n' "update-homelab" "$$" >"$LOCK_FILE" 2>/dev/null || true
+        return 0
+      fi
+      exec 9>>"$LOCK_FILE"
+      if ! flock -n 9; then
+        local holder=""
+        holder=$(cat "$LOCK_FILE" 2>/dev/null || true)
+        if [ -n "$holder" ]; then
+          log_error "Another homelab operation is already running: $holder (lock: $LOCK_FILE)."
+        else
+          log_error "Another homelab operation is already running (lock: $LOCK_FILE)."
+        fi
+        exit 1
+      fi
+      printf '%s (PID %s)\n' "update-homelab" "$$" >"$LOCK_FILE"
+    }
+
+    if [ "$check_only" != true ]; then
+      acquire_singleton_lock
+    fi
+
     if [ "$run_inline" != true ] \
       && [ "$check_only" != true ] \
       && [ "$confirm_each_host" != true ] \
@@ -1317,7 +1343,7 @@ pkgs.writeShellApplication {
       mkdir -p "$log_dir"
       log_file="$log_dir/latest.log"
       log_info "Running update-homelab in background with live notifications (log: $log_file)..."
-      HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
+      HOMELAB_LOCK_HELD=1 HOMELAB_BG_NOTIFY=1 nohup "$0" --inline "''${original_args[@]}" </dev/null >"$log_file" 2>&1 &
       exit 0
     fi
 
