@@ -15,6 +15,8 @@ in
     inputs.gufo.nixosModules.model-sync
   ];
 
+  nixpkgs.config.rocmSupport = true;
+
   custom.proxmoxLxc.network = {
     address = "192.168.50.40/24";
     gateway = "192.168.50.1";
@@ -28,6 +30,7 @@ in
   environment.systemPackages = [ gufoPkg ];
 
   users.users.ai.extraGroups = [
+    "comfyui"
     "gufo"
     "render"
     "video"
@@ -36,6 +39,13 @@ in
   systemd.tmpfiles.rules = [
     "d ${gufoModelsDir} 0750 gufo gufo -"
     "d ${gufoContinuationDir} 0750 gufo gufo -"
+    "d /var/lib/comfyui/models 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/models/checkpoints 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/models/diffusion_models 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/models/loras 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/models/text_encoders 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/models/vae 2775 comfyui comfyui -"
+    "d /var/lib/comfyui/output 2775 comfyui comfyui -"
   ];
 
   services.gufo-model-sync = {
@@ -102,6 +112,70 @@ in
       ReadWritePaths = [ "/var/lib/gufo" ];
       LimitMEMLOCK = "infinity";
       TimeoutStopSec = 180;
+    };
+  };
+
+  networking.firewall.allowedTCPPorts = [ 8188 ];
+
+  services.comfyui = {
+    enable = true;
+    listen = [ "0.0.0.0" ];
+    port = 8188;
+    extraArgs = [ "--enable-manager" ];
+    extraPackages = ps: [ ps.comfyui-manager ];
+  };
+
+  systemd.services.comfyui.serviceConfig = {
+    PrivateUsers = lib.mkForce false;
+    ProtectKernelTunables = lib.mkForce false;
+    ProtectProc = lib.mkForce "default";
+    StateDirectoryMode = lib.mkForce "0770";
+    SupplementaryGroups = [
+      "render"
+      "video"
+    ];
+    LimitMEMLOCK = "infinity";
+  };
+
+  services.samba = {
+    enable = true;
+    openFirewall = true;
+    nmbd.enable = false;
+    winbindd.enable = false;
+    settings = {
+      global = {
+        workgroup = "WORKGROUP";
+        "server string" = "ai";
+        security = "user";
+        "map to guest" = "Bad User";
+        "hosts allow" = "192.168. 127.0.0.1";
+        "hosts deny" = "0.0.0.0/0";
+        "server min protocol" = "SMB3";
+        "load printers" = "no";
+        printing = "bsd";
+        "printcap name" = "/dev/null";
+        "disable spoolss" = "yes";
+      };
+      "comfyui-models" = {
+        path = "/var/lib/comfyui/models";
+        browseable = "yes";
+        "read only" = "no";
+        "guest ok" = "yes";
+        "force user" = "comfyui";
+        "force group" = "comfyui";
+        "create mask" = "0664";
+        "directory mask" = "0775";
+      };
+      "comfyui-output" = {
+        path = "/var/lib/comfyui/output";
+        browseable = "yes";
+        "read only" = "no";
+        "guest ok" = "yes";
+        "force user" = "comfyui";
+        "force group" = "comfyui";
+        "create mask" = "0664";
+        "directory mask" = "0775";
+      };
     };
   };
 }
