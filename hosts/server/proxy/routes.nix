@@ -104,6 +104,17 @@ in
       '';
     };
 
+    "comfyui.kyle-kwong.com" = {
+      name = "ComfyUI";
+      proxyPass = "http://${aiAddress}:8188";
+      extraConfig = ''
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        client_max_body_size 100M;
+      '';
+    };
+
     "chat.kyle-kwong.com" = {
       name = "Open WebUI";
       proxyPass = "http://${truenasAddress}:8087";

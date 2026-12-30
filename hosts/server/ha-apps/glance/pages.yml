@@ -85,6 +85,10 @@
               url: https://monitor.kyle-kwong.com
               icon: sh:beszel
 
+            - title: ComfyUI
+              url: https://comfyui.kyle-kwong.com
+              icon: sh:comfyui
+
             - title: File Browser
               url: https://filebrowser.kyle-kwong.com/
               icon: sh:file-browser
