@@ -679,6 +679,19 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def format_failure_markdown(error: Exception) -> str:
+    job_name = os.environ.get("CI_JOB_NAME", "").strip() or "ai-review"
+    job_url = os.environ.get("CI_JOB_URL", "").strip()
+    retry_target = f"[`{job_name}`]({job_url})" if job_url else f"`{job_name}`"
+    return "\n\n".join(
+        [
+            "> [!WARNING]\n> Local AI execution failed; no automated review was generated for this commit.",
+            f"**Error:** `{error}`",
+            f"Please manually re-run the {retry_target} job in the pipeline once the local AI server is available.",
+        ]
+    )
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)
@@ -727,6 +740,19 @@ def main() -> int:
             )
     except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
         print(f"==> [WARN] Local AI request failed: {error}", file=sys.stderr)
+        failure_body = format_comment(format_failure_markdown(error), mode, model, policy_summary)
+        print("\n" + failure_body + "\n")
+        if not args.dry_run:
+            try:
+                upsert_mr_comment(failure_body, comment_marker_for_mode(mode))
+            except urllib.error.HTTPError as post_error:
+                details = post_error.read().decode("utf-8", errors="replace").strip()
+                print(
+                    f"==> [WARN] Failed to post failure notice to GitLab MR: {post_error} ({details})",
+                    file=sys.stderr,
+                )
+            except urllib.error.URLError as post_error:
+                print(f"==> [WARN] Failed to post failure notice to GitLab MR: {post_error}", file=sys.stderr)
         return 1
 
     inline_comments: list[InlineComment] = []
