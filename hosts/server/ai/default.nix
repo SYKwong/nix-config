@@ -9,6 +9,26 @@ let
   gufoPkg = inputs.gufo.packages.${pkgs.stdenv.hostPlatform.system}.default;
   gufoModelsDir = "/var/lib/gufo/models";
   gufoContinuationDir = "/var/lib/gufo/continuation";
+  gufoServeWithIdleComfyuiFree = pkgs.writeShellApplication {
+    name = "gufo-serve-with-idle-comfyui-free";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.jq
+    ];
+    text = ''
+      comfyui_url="http://127.0.0.1:8188"
+      queue_json="$(curl -sf --max-time 3 "$comfyui_url/queue" || true)"
+      if [ -n "$queue_json" ] && [ "$(jq -r '((.queue_running // []) | length) + ((.queue_pending // []) | length)' <<<"$queue_json" 2>/dev/null || echo 1)" -eq 0 ]; then
+        if curl -sf --max-time 5 -X POST "$comfyui_url/free" \
+          -H "Content-Type: application/json" \
+          -d '{"unload_models":true,"free_memory":true}' >/dev/null; then
+          sleep 1
+        fi
+      fi
+      exec ${gufoPkg}/bin/gufo "$@"
+    '';
+  };
 in
 {
   imports = [
@@ -72,7 +92,7 @@ in
         ttl = 300;
         checkEndpoint = "/ready";
         cmd = lib.concatStringsSep " " [
-          "${gufoPkg}/bin/gufo"
+          "${gufoServeWithIdleComfyuiFree}/bin/gufo-serve-with-idle-comfyui-free"
           "serve"
           "--host 127.0.0.1"
           "--port \${PORT}"
