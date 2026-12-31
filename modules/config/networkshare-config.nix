@@ -62,7 +62,7 @@ let
           if share.fsType == "cifs" then
             [
               "guest"
-              "vers=3.0"
+              "vers=3.1.1"
               "uid=${username}"
               "gid=users"
               "file_mode=0664"
