@@ -808,11 +808,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797271326,
-        "narHash": "sha256-LfezN7u1AQKoc6qjGshqqf61H4ARf3voIr0jc3ggjZY=",
+        "lastModified": 1798809232,
+        "narHash": "sha256-7ZFZE8hdBOf/94w8Xn6hEf2Bb6hvfG9OZ5HxUnAqRkc=",
         "owner": "rcambrj",
         "repo": "unifi-os-server",
-        "rev": "d7b6c42922b281d5faaa415e844f5040c34931ee",
+        "rev": "cd06b3dd81267385d862c102e5cb4b8f11895845",
         "type": "github"
       },
       "original": {
