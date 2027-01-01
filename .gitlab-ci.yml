@@ -399,6 +399,26 @@ monthly-audit:
   script:
     - python3 .gitlab/monthly-audit.py
 
+sync-homelab-docs:
+  extends: .ai-review-base
+  stage: maintenance
+  interruptible: false
+  timeout: 30 minutes
+  variables:
+    AI_MAX_TOKENS: "6144"
+    AI_TIMEOUT_SECONDS: "300"
+  rules:
+    - if: '$RUN_HOMELAB_DOCS_SYNC == "true"'
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - "outputs.nix"
+        - "hosts/server/**"
+      when: manual
+    - when: never
+  script:
+    - python3 .gitlab/sync-homelab-docs.py
+
 create-weekly-stable:
   stage: stable
   interruptible: false
