@@ -113,6 +113,10 @@
               url: https://nix.kyle-kwong.com
               icon: sh:nixos
 
+            - title: Homelab Docs
+              url: https://homelab.kyle-kwong.com
+              icon: sh:bookstack
+
             - title: TrueNAS
               url: https://truenas.kyle-kwong.com
               icon: sh:truenas-scale
