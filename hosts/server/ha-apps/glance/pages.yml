@@ -116,6 +116,8 @@
             - title: Homelab Docs
               url: https://homelab.kyle-kwong.com
               icon: sh:bookstack
+              alt-status-codes:
+                - 403
 
             - title: TrueNAS
               url: https://truenas.kyle-kwong.com
