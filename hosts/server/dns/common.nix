@@ -106,21 +106,41 @@ in
         mapping."home.arpa" = "192.168.1.1";
       };
 
-      blocking = {
-        denylists.ads = [
-          "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro.txt"
-        ];
-        clientGroupsBlock.default = [ "ads" ];
-        loading = {
-          refreshPeriod = "24h";
-          strategy = "fast";
-          downloads = {
-            timeout = "60s";
-            attempts = 5;
-            cooldown = "10s";
+      blocking =
+        let
+          familyVlanCidr = "192.168.20.0/24";
+        in
+        {
+          denylists = {
+            ads = [
+              "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro.txt"
+            ];
+            # Family VLAN uses Multi Normal instead of Multi Pro to avoid breaking
+            # shopping/referral links and consumer smart TV apps.
+            ads_family = [
+              "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/multi.txt"
+            ];
+            lg_tv = [
+              "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/native.lgwebos.txt"
+            ];
+          };
+          clientGroupsBlock = {
+            default = [ "ads" ];
+            ${familyVlanCidr} = [
+              "ads_family"
+              "lg_tv"
+            ];
+          };
+          loading = {
+            refreshPeriod = "24h";
+            strategy = "fast";
+            downloads = {
+              timeout = "60s";
+              attempts = 5;
+              cooldown = "10s";
+            };
           };
         };
-      };
 
       caching = {
         minTime = "5m";
