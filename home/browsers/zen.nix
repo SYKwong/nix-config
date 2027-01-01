@@ -148,8 +148,8 @@
       pinsForce = true;
       pinsForceAction = "remove";
       pins = {
-        "nix-config" = {
-          url = "https://gitlab.com/kylekwong/nix-config";
+        "kk-homelab" = {
+          url = "https://gitlab.com/kk-homelab";
           position = 100;
           isEssential = true;
         };
