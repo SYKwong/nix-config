@@ -47,7 +47,14 @@ verify-flake:
     - when: manual
       allow_failure: true
 
+  artifacts:
+    when: on_success
+    expire_in: 1 day
+    paths:
+      - dix-diff.txt
+
   script:
+    - ": > dix-diff.txt"
     - nix fmt
     - |
       if ! git diff --quiet; then
@@ -109,6 +116,13 @@ verify-flake:
 
       if [ -z "$HOST_TARGETS" ]; then
         echo "No fleet host configurations changed compared to base; skipping host builds."
+        case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in
+          flake-update-*)
+            if [ -n "$SKIPPED_HOSTS" ]; then
+              echo "=== Skipped unchanged hosts: $SKIPPED_HOSTS ===" >> dix-diff.txt
+            fi
+            ;;
+        esac
       else
         echo "Building changed fleet host configurations: $CHANGED_HOSTS"
         nix build --no-link --no-write-lock-file --keep-going $HOST_TARGETS
@@ -135,16 +149,41 @@ verify-flake:
         if [ "$DIFF_COMPUTED" -eq 1 ] && command -v dix >/dev/null 2>&1; then
           case "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-}" in
             flake-update-*)
+              if [ -n "$SKIPPED_HOSTS" ]; then
+                echo "=== Skipped unchanged hosts: $SKIPPED_HOSTS ===" >> dix-diff.txt
+              fi
               while read -r HOST OLD_PATH NEW_PATH; do
                 if [ "$OLD_PATH" != "-" ] && [ -e "$OLD_PATH" ] && [ -e "$NEW_PATH" ]; then
-                  echo "=== Package diff: $HOST ==="
-                  dix diff "$OLD_PATH" "$NEW_PATH" || true
+                  {
+                    echo "=== Package diff: $HOST ==="
+                    dix --color=never diff "$OLD_PATH" "$NEW_PATH" || true
+                  } | tee -a dix-diff.txt
+                else
+                  {
+                    echo "=== Package diff: $HOST ==="
+                    echo "(base store path not cached on runner; dix diff skipped)"
+                  } | tee -a dix-diff.txt
                 fi
               done < "$TMP_DIR/changed_hosts.txt"
               ;;
           esac
         fi
       fi
+
+update-flake-mr-description:
+  stage: test
+  image: python:3.12-alpine
+  allow_failure: true
+  timeout: 5 minutes
+  needs:
+    - job: verify-flake
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^flake-update-/'
+      when: on_success
+    - when: never
+  script:
+    - python3 .gitlab/update-flake-mr-description.py --dix-diff dix-diff.txt
 
 .ai-review-base:
   stage: test
