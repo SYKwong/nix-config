@@ -41,6 +41,13 @@ let
       extraModules = [ ];
     };
 
+    hermes = {
+      role = "server";
+      username = "hermes";
+      domain = "home.arpa";
+      extraModules = [ ];
+    };
+
     "ha-apps-1" = {
       role = "server";
       username = "ha-apps-1";

@@ -36,8 +36,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Local AI Inference (pinned to release tags without nixpkgs.follows so gufo.cachix.org hits 100%)
+    # Local AI Inference & Agent (without nixpkgs.follows so upstream patches & caches match)
     gufo.url = "github:gufo-org/gufo/v0.45.0";
+    hermes-agent.url = "github:NousResearch/hermes-agent";
 
     # Desktop Environment & Theming
     hyprland-scroll-overview = {

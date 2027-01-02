@@ -23,6 +23,8 @@ let
         ];
   runnerServerKeys =
     userKeys ++ (if (agenixKeys.servers or { }) ? runner then [ agenixKeys.servers.runner ] else [ ]);
+  hermesServerKeys =
+    userKeys ++ (if (agenixKeys.servers or { }) ? hermes then [ agenixKeys.servers.hermes ] else [ ]);
   sshJumpServerKeys =
     userKeys
     ++
@@ -48,4 +50,5 @@ in
   "runner-attic-token.age".publicKeys = runnerServerKeys;
   "runner-deploy-key.age".publicKeys = runnerServerKeys;
   "ssh-jump-host-key.age".publicKeys = sshJumpServerKeys;
+  "hermes-discord.age".publicKeys = hermesServerKeys;
 }

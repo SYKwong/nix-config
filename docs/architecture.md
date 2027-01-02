@@ -41,6 +41,7 @@ nix-config/
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
 │   ├── ai/                     # Proxmox LXC AI inference container (Gufo ROCm + llama-swap + gufo-model-sync)
+│   ├── hermes/                 # Proxmox KVM Hermes Agent VM (isolated Discord personal assistant backed by local qwen4)
 │   ├── apps/                   # Proxmox KVM application VM (Podman + native Glance/glance-helper + Gatus)
 │   ├── dns/                    # Proxmox LXC HA recursive DNS pair (common.nix, dns-1.nix, dns-2.nix)
 │   ├── proxy/                  # Proxmox KVM edge proxy & DDNS VM (native Nginx via routes.nix, ACME DNS-01, cloudflare-ddns)
