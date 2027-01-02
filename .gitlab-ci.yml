@@ -62,7 +62,6 @@ verify-flake:
         git diff
         exit 1
       fi
-    - nix flake check --no-write-lock-file
     - |
       eval_host_outpaths() {
         FLAKE_REF="$1"

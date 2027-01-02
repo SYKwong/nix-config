@@ -174,7 +174,7 @@ Even after `adopt.sh` clears system-level secrets, one user-space module referen
 
 This repository uses a **split CI architecture** by design:
 
-- **GitLab CI ([`.gitlab-ci.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.gitlab-ci.yml))**: Serves as the primary, authoritative CI engine for the fleet. It runs system-level flake validations (`nix flake check`), tree formatting enforcement (`nix fmt`), automated `flake.lock` update bots with merge request creation, weekly rollback tagging (`create-weekly-stable`), and docs dispatch (`notify-docs`).
+- **GitLab CI ([`.gitlab-ci.yml`](https://gitlab.com/kylekwong/nix-config/-/blob/main/.gitlab-ci.yml))**: Serves as the primary, authoritative CI engine for the fleet. It runs changed-host NixOS builds (`verify-flake`), tree formatting enforcement (`nix fmt`), automated `flake.lock` update bots with merge request creation, weekly rollback tagging (`create-weekly-stable`), and docs dispatch (`notify-docs`).
 - **External Docs Deployment (`SYKwong/nix-docs`)**: Documentation is built and deployed to Cloudflare (Workers / Pages) by the unified `SYKwong/nix-docs` repository (triggered via `notify-docs` in `.gitlab-ci.yml`).
 
 > [!NOTE]
@@ -184,7 +184,7 @@ This repository uses a **split CI architecture** by design:
 flowchart LR
     dev["Local Development<br/>(git push)"] --> gitlab["GitLab Repository<br/>(Primary Source of Truth)"]
     subgraph gitlab_ci ["GitLab CI Pipeline"]
-        gitlab --> test["verify-flake<br/>(nix fmt & flake check)"]
+        gitlab --> test["verify-flake<br/>(nix fmt & changed-host builds)"]
         gitlab --> lock_bot["update-flake-mr<br/>(daily automated lock updates)"]
         gitlab --> stable["create-weekly-stable<br/>(weekly rollback tags)"]
         gitlab -- "docs/** on main" --> dispatch["notify-docs<br/>(dispatch to SYKwong/nix-docs)"]
