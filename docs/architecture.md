@@ -33,14 +33,14 @@ nix-config/
 ├── outputs.nix                 # Centralized host definitions, flake apps, formatter, and module pipeline
 ├── justfile                    # Thin task runner recipes (switch, boot, deploy, format, format-md, check, eval, build-iso, provision-vm, provision-lxc, setup-pve-node, wallpaper, rekey, sync, timers, logs)
 ├── adopt.sh                    # Automated adoption and profile scaffolding
-├── .gitlab/                    # GitLab CI helper scripts (policy-check.py blocking MR gate, ai-review.py MR review & triage, monthly-audit.py overnight repo audit, sync-homelab-docs.py homelab-docs Draft MR sync, comfyui_preempt.py shared-GPU batch preemption)
+├── .gitlab/                    # GitLab CI helper scripts (policy-check.py blocking MR gate, ai-review.py MR review & triage, monthly-audit.py overnight repo audit, sync-homelab-docs.py homelab-docs Draft MR sync)
 ├── .gitlab-ci.yml              # Primary GitLab CI/CD pipeline (verify-flake, policy-check, ai-review, deploy-servers, update bots, stable tags, notify-docs)
 ├── .github/workflows/          # GitHub Actions installer ISO builder (build-iso.yml)
 │
 ├── hosts/                      # Host-specific hardware, partition, and service definitions
 │   ├── framework16/            # Framework Laptop 16 (Ryzen 7040, LUKS, Secure Boot)
 │   ├── mini-pc-k8/             # GMKtec K8 Plus Mini PC (Ryzen 8845HS HTPC)
-│   ├── ai/                     # Proxmox LXC AI inference container (Gufo ROCm + llama-swap + gufo-model-sync + ROCm ComfyUI)
+│   ├── ai/                     # Proxmox LXC AI inference container (Gufo ROCm + llama-swap + gufo-model-sync)
 │   ├── apps/                   # Proxmox KVM application VM (Podman + native Glance/glance-helper + Gatus)
 │   ├── dns/                    # Proxmox LXC HA recursive DNS pair (common.nix, dns-1.nix, dns-2.nix)
 │   ├── proxy/                  # Proxmox KVM edge proxy & DDNS VM (native Nginx via routes.nix, ACME DNS-01, cloudflare-ddns)

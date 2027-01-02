@@ -13,8 +13,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from comfyui_preempt import preempt_comfyui
-
 DEFAULT_API_URL = "http://ai.home.arpa:8080/v1/chat/completions"
 DEFAULT_MODEL = "qwen4"
 DEFAULT_TIMEOUT_SECONDS = 300
@@ -349,22 +347,21 @@ def main() -> int:
             )
 
         changed_files: list[str] = []
-        with preempt_comfyui():
-            for target_rel_path, nix_files in SYNC_TARGETS:
-                try:
-                    if sync_single_doc(
-                        docs_root,
-                        nix_root,
-                        target_rel_path,
-                        nix_files,
-                        api_url,
-                        model,
-                        timeout_seconds,
-                        max_tokens,
-                    ):
-                        changed_files.append(target_rel_path)
-                except (urllib.error.URLError, TimeoutError, RuntimeError, OSError, ValueError) as error:
-                    print(f"==> [WARN] Failed syncing {target_rel_path}: {error}", file=sys.stderr)
+        for target_rel_path, nix_files in SYNC_TARGETS:
+            try:
+                if sync_single_doc(
+                    docs_root,
+                    nix_root,
+                    target_rel_path,
+                    nix_files,
+                    api_url,
+                    model,
+                    timeout_seconds,
+                    max_tokens,
+                ):
+                    changed_files.append(target_rel_path)
+            except (urllib.error.URLError, TimeoutError, RuntimeError, OSError, ValueError) as error:
+                print(f"==> [WARN] Failed syncing {target_rel_path}: {error}", file=sys.stderr)
 
         if not changed_files:
             print("==> [OK] All Nix-managed homelab-docs pages are already in sync.")

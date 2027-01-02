@@ -14,8 +14,6 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from comfyui_preempt import preempt_comfyui
-
 DEFAULT_API_URL = "http://ai.home.arpa:8080/v1/chat/completions"
 DEFAULT_MODEL = "qwen4"
 DEFAULT_TIMEOUT_SECONDS = 600
@@ -553,26 +551,25 @@ def main() -> int:
 
     had_llm_failure = False
     if not args.static_only:
-        with preempt_comfyui():
-            for domain in selected_domains:
-                domain_files = files_for_domain(domain.key, tracked_files)
-                try:
-                    domain_result = run_domain_audit(
-                        domain=domain,
-                        file_paths=domain_files,
-                        inventory=inventory,
-                        guidelines=guidelines,
-                        api_url=api_url,
-                        model=model,
-                        timeout_seconds=timeout_seconds,
-                        max_tokens=max_tokens,
-                        enable_thinking=enable_thinking,
-                    )
-                except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
-                    had_llm_failure = True
-                    print(f"==> [WARN] Audit pass '{domain.key}' failed: {error}", file=sys.stderr)
-                    domain_result = f"_Audit pass failed: `{error}`_"
-                sections.append(f"## {domain.title}\n\n{domain_result}")
+        for domain in selected_domains:
+            domain_files = files_for_domain(domain.key, tracked_files)
+            try:
+                domain_result = run_domain_audit(
+                    domain=domain,
+                    file_paths=domain_files,
+                    inventory=inventory,
+                    guidelines=guidelines,
+                    api_url=api_url,
+                    model=model,
+                    timeout_seconds=timeout_seconds,
+                    max_tokens=max_tokens,
+                    enable_thinking=enable_thinking,
+                )
+            except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
+                had_llm_failure = True
+                print(f"==> [WARN] Audit pass '{domain.key}' failed: {error}", file=sys.stderr)
+                domain_result = f"_Audit pass failed: `{error}`_"
+            sections.append(f"## {domain.title}\n\n{domain_result}")
 
     commit_sha = os.environ.get("CI_COMMIT_SHORT_SHA", "").strip()
     job_url = os.environ.get("CI_JOB_URL", "").strip()

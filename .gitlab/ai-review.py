@@ -12,8 +12,6 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from comfyui_preempt import preempt_comfyui
-
 COMMENT_MARKER = "<!-- ai-review-bot -->"
 TRIAGE_MARKER = "<!-- ai-triage-bot -->"
 INLINE_MARKER_PREFIX = "<!-- ai-inline-bot:"
@@ -728,16 +726,15 @@ def main() -> int:
         f"(model: {model}, max_tokens: {max_tokens}, thinking: {enable_thinking})..."
     )
     try:
-        with preempt_comfyui():
-            raw_markdown = call_local_llm(
-                api_url,
-                model,
-                timeout_seconds,
-                max_tokens,
-                enable_thinking,
-                system_prompt,
-                user_prompt,
-            )
+        raw_markdown = call_local_llm(
+            api_url,
+            model,
+            timeout_seconds,
+            max_tokens,
+            enable_thinking,
+            system_prompt,
+            user_prompt,
+        )
     except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
         print(f"==> [WARN] Local AI request failed: {error}", file=sys.stderr)
         failure_body = format_comment(format_failure_markdown(error), mode, model, policy_summary)

@@ -2,13 +2,12 @@
   config,
   lib,
   pkgs,
-  username,
   ...
 }:
 
 let
   networkShare = import ../../../config/networkshare-config.nix {
-    inherit lib username;
+    inherit lib;
   };
 
   shareChecks = lib.concatMapStringsSep "\n" (
@@ -111,10 +110,7 @@ in
 {
   boot.supportedFilesystems = [
     "nfs"
-    "cifs"
   ];
-
-  environment.systemPackages = [ pkgs.cifs-utils ];
 
   systemd.tmpfiles.rules = networkShare.tmpfilesRules;
 
