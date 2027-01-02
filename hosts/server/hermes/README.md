@@ -7,6 +7,7 @@ Dedicated, isolated Proxmox KVM guest (`VM 50041`, `192.168.50.41/24`) running N
 - Runs in its own KVM VM with zero cluster SSH keys (`runner`, Proxmox, TrueNAS, or workstations).
 - The gateway service runs as unprivileged system user `hermes-svc` (not in `wheel`, no `sudo`) with systemd `ProtectSystem=strict`, `NoNewPrivileges=true`, `PrivateTmp=true`, and write access restricted strictly to `/var/lib/hermes` and `/var/lib/hermes/workspace`.
 - Discord access is **fail-closed** via `DISCORD_ALLOWED_USERS` inside `/run/agenix/hermes-discord`.
+- Persona, Discord formatting, memory discipline, and prompt-injection boundaries are declared in [`SOUL.md`](./SOUL.md) (deployed to `/var/lib/hermes/.hermes/SOUL.md` via `hermesHomeFiles`).
 
 ## Secret Format (`secrets/hermes-discord.age`)
 

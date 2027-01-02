@@ -48,6 +48,10 @@ in
       config.age.secrets.hermes-discord.path
     ];
 
+    hermesHomeFiles = {
+      "SOUL.md" = ./SOUL.md;
+    };
+
     extraPackages = with pkgs; [
       curl
       git
@@ -86,6 +90,7 @@ in
   systemd.services.hermes-agent = {
     restartTriggers = [
       config.age.secrets.hermes-discord.file
+      ./SOUL.md
     ];
   };
 }
